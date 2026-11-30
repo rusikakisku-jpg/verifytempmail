@@ -23,8 +23,32 @@ import {
   Moon,
   SearchCheck,
   Inbox,
+  BarChart3,
+  MapPin,
+  Search,
 } from 'lucide-react';
 import { formatRelativeTime, formatFullDate } from '../utils/time';
+
+const regionDisplayNames =
+  typeof Intl !== 'undefined' && Intl.DisplayNames
+    ? new Intl.DisplayNames(['en'], { type: 'region' })
+    : null;
+
+function getCountryFlag(code = '') {
+  const c = String(code || '').toUpperCase().trim();
+  if (!/^[A-Z]{2}$/.test(c) || c === 'XX') return '🌐';
+  return String.fromCodePoint(...[...c].map((ch) => 127397 + ch.charCodeAt(0)));
+}
+
+function getCountryLabel(code = '') {
+  const c = String(code || '').toUpperCase().trim();
+  if (!c || c === 'XX') return 'Unknown / Local';
+  try {
+    return regionDisplayNames?.of(c) || c;
+  } catch {
+    return c;
+  }
+}
 
 async function adminFetch(url, options = {}) {
   const token = sessionStorage.getItem('vtm_admin_token') || '';
@@ -53,7 +77,8 @@ export default function AdminPanel({ theme, onToggleTheme }) {
   const [loginError, setLoginError] = useState('');
   const [loggingIn, setLoggingIn] = useState(false);
 
-  const [tab, setTab] = useState('domains'); // 'domains' | 'mailboxes' | 'settings'
+  const [tab, setTab] = useState('domains'); // 'domains' | 'mailboxes' | 'analytics' | 'settings'
+  const [geoSearch, setGeoSearch] = useState('');
   const [overview, setOverview] = useState(null);
   const [loadingOverview, setLoadingOverview] = useState(false);
   const [bannerMsg, setBannerMsg] = useState(null);
@@ -368,6 +393,16 @@ export default function AdminPanel({ theme, onToggleTheme }) {
     }
   };
 
+  const handleClearAnalytics = async () => {
+    try {
+      await adminFetch('/api/admin/analytics', { method: 'DELETE' });
+      notify('Cleared generation & geo logs');
+      await loadOverview();
+    } catch (err) {
+      notify(err.message, 'error');
+    }
+  };
+
   const handleChangePassword = async (e) => {
     e.preventDefault();
     setChangingPw(true);
@@ -602,6 +637,7 @@ export default function AdminPanel({ theme, onToggleTheme }) {
             {[
               { id: 'domains', label: 'Temp Mail Domains & Main Guard', icon: Globe },
               { id: 'mailboxes', label: 'Generate & Receive Temp Mail', icon: Mail },
+              { id: 'analytics', label: 'Analytics & Locations', icon: BarChart3 },
               { id: 'settings', label: 'Security & Settings', icon: Settings },
             ].map((t) => {
               const Icon = t.icon;
@@ -1112,7 +1148,315 @@ export default function AdminPanel({ theme, onToggleTheme }) {
           </div>
         )}
 
-        {/* TAB 3: SETTINGS */}
+        {/* TAB 3: ANALYTICS & GEO LOCATIONS */}
+        {tab === 'analytics' && (() => {
+          const analytics = overview?.analytics || {
+            totalGenerated: 0,
+            uniqueCountries: 0,
+            uniqueIps: 0,
+            countries: [],
+            cities: [],
+            hourly: [],
+            recentLogs: [],
+          };
+          const topCountry = analytics.countries?.[0];
+          const maxHourly = Math.max(1, ...(analytics.hourly || []).map((h) => h.count));
+          const q = geoSearch.trim().toLowerCase();
+          const filteredLogs = (analytics.recentLogs || []).filter((r) => {
+            if (!q) return true;
+            return (
+              r.address.toLowerCase().includes(q) ||
+              r.clientIp.toLowerCase().includes(q) ||
+              getCountryLabel(r.country).toLowerCase().includes(q) ||
+              (r.city || '').toLowerCase().includes(q) ||
+              (r.isp || '').toLowerCase().includes(q)
+            );
+          });
+
+          return (
+            <div className="space-y-6">
+              {/* Geo KPI Strip */}
+              <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+                <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4">
+                  <p className="text-xs font-semibold text-slate-500 dark:text-slate-400">Logged Generations</p>
+                  <p className="mt-1 text-2xl font-extrabold">{analytics.totalGenerated}</p>
+                  <p className="text-[11px] text-slate-400 mt-0.5">Last 30 days (up to 300 recent)</p>
+                </div>
+                <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4">
+                  <p className="text-xs font-semibold text-slate-500 dark:text-slate-400">Unique Countries</p>
+                  <p className="mt-1 text-2xl font-extrabold text-indigo-600 dark:text-indigo-400">
+                    {analytics.uniqueCountries}
+                  </p>
+                  <p className="text-[11px] text-slate-400 mt-0.5">Detected via Edge GeoIP</p>
+                </div>
+                <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4">
+                  <p className="text-xs font-semibold text-slate-500 dark:text-slate-400">Unique User IPs</p>
+                  <p className="mt-1 text-2xl font-extrabold text-emerald-600 dark:text-emerald-400">
+                    {analytics.uniqueIps}
+                  </p>
+                  <p className="text-[11px] text-slate-400 mt-0.5">Distinct client addresses</p>
+                </div>
+                <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4">
+                  <p className="text-xs font-semibold text-slate-500 dark:text-slate-400">Top Country</p>
+                  <p className="mt-1 text-lg sm:text-xl font-extrabold truncate">
+                    {topCountry
+                      ? `${getCountryFlag(topCountry.country)} ${getCountryLabel(topCountry.country)}`
+                      : 'No data yet'}
+                  </p>
+                  <p className="text-[11px] text-slate-400 mt-0.5">
+                    {topCountry ? `${topCountry.count} addresses (${topCountry.pct}%)` : 'Waiting for users'}
+                  </p>
+                </div>
+              </div>
+
+              {/* Graphical Charts Row */}
+              <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+                {/* Country Breakdown Bar Chart */}
+                <div className="lg:col-span-6 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5">
+                  <div className="flex items-center justify-between mb-4">
+                    <h2 className="font-bold text-base flex items-center gap-2">
+                      <Globe className="w-4 h-4 text-indigo-500" />
+                      Addresses by Country
+                    </h2>
+                    <span className="text-xs text-slate-400">Top {analytics.countries.length} regions</span>
+                  </div>
+
+                  {analytics.countries.length === 0 ? (
+                    <div className="py-12 text-center text-xs text-slate-400">
+                      No generation location data recorded yet.
+                    </div>
+                  ) : (
+                    <div className="space-y-3">
+                      {analytics.countries.map((item) => (
+                        <div key={item.country} className="space-y-1">
+                          <div className="flex items-center justify-between text-xs font-semibold">
+                            <span className="flex items-center gap-2 text-slate-800 dark:text-slate-100">
+                              <span className="text-base leading-none">{getCountryFlag(item.country)}</span>
+                              <span>{getCountryLabel(item.country)}</span>
+                              <span className="text-[11px] font-mono text-slate-400">({item.country})</span>
+                            </span>
+                            <span className="font-mono text-slate-600 dark:text-slate-300">
+                              {item.count} <span className="text-slate-400">({item.pct}%)</span>
+                            </span>
+                          </div>
+                          <div className="h-2.5 w-full rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
+                            <div
+                              className="h-full rounded-full bg-gradient-to-r from-indigo-600 via-blue-500 to-emerald-500 transition-all duration-500"
+                              style={{ width: `${Math.max(item.pct, 4)}%` }}
+                            />
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+
+                {/* 24-Hour Activity SVG Chart + Top Cities */}
+                <div className="lg:col-span-6 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 flex flex-col justify-between gap-5">
+                  <div>
+                    <div className="flex items-center justify-between mb-4">
+                      <h2 className="font-bold text-base flex items-center gap-2">
+                        <BarChart3 className="w-4 h-4 text-emerald-500" />
+                        24-Hour Generation Activity (UTC)
+                      </h2>
+                      <span className="text-xs text-slate-400">Peak: {maxHourly}/hr</span>
+                    </div>
+
+                    <div className="w-full overflow-x-auto">
+                      <svg
+                        viewBox="0 0 480 150"
+                        className="w-full h-40 overflow-visible"
+                        role="img"
+                        aria-label="24-hour mailbox generation activity chart"
+                      >
+                        <defs>
+                          <linearGradient id="vtmBarGrad" x1="0" y1="0" x2="0" y2="1">
+                            <stop offset="0%" stopColor="#4f46e5" />
+                            <stop offset="100%" stopColor="#10b981" />
+                          </linearGradient>
+                        </defs>
+                        {[0.25, 0.5, 0.75, 1].map((g) => (
+                          <line
+                            key={g}
+                            x1="0"
+                            y1={120 - g * 100}
+                            x2="480"
+                            y2={120 - g * 100}
+                            stroke="currentColor"
+                            className="text-slate-200 dark:text-slate-800"
+                            strokeDasharray="3 3"
+                          />
+                        ))}
+                        {(analytics.hourly || []).map((h, idx) => {
+                          const barH = h.count > 0 ? Math.max((h.count / maxHourly) * 100, 5) : 2;
+                          const x = idx * 20 + 3;
+                          const y = 120 - barH;
+                          return (
+                            <g key={h.hourLabel + idx}>
+                              <rect
+                                x={x}
+                                y={y}
+                                width="14"
+                                height={barH}
+                                rx="4"
+                                fill={h.count > 0 ? 'url(#vtmBarGrad)' : 'currentColor'}
+                                className={h.count > 0 ? '' : 'text-slate-200 dark:text-slate-800'}
+                              >
+                                <title>{`${h.hourLabel} UTC: ${h.count} generated`}</title>
+                              </rect>
+                              {idx % 4 === 0 && (
+                                <text
+                                  x={x + 7}
+                                  y="138"
+                                  textAnchor="middle"
+                                  className="fill-slate-400 text-[9px] font-mono"
+                                >
+                                  {h.hourLabel.slice(0, 2)}h
+                                </text>
+                              )}
+                            </g>
+                          );
+                        })}
+                      </svg>
+                    </div>
+                  </div>
+
+                  {/* Top Cities Chips */}
+                  <div className="pt-4 border-t border-slate-100 dark:border-slate-800">
+                    <p className="text-xs font-bold uppercase tracking-wider text-slate-400 mb-2.5 flex items-center gap-1.5">
+                      <MapPin className="w-3.5 h-3.5 text-rose-500" />
+                      Top Cities
+                    </p>
+                    {analytics.cities.length === 0 ? (
+                      <p className="text-xs text-slate-400">City data appears once Cloudflare traffic arrives.</p>
+                    ) : (
+                      <div className="flex flex-wrap gap-2">
+                        {analytics.cities.map((c) => (
+                          <span
+                            key={`${c.city}_${c.country}`}
+                            className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-slate-100 dark:bg-slate-800 text-xs font-semibold text-slate-700 dark:text-slate-200"
+                          >
+                            <span>{getCountryFlag(c.country)}</span>
+                            <span>{c.city}</span>
+                            <span className="px-1.5 py-0.5 rounded bg-indigo-500/15 text-indigo-600 dark:text-indigo-300 font-mono text-[10px] font-bold">
+                              {c.count}
+                            </span>
+                          </span>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                </div>
+              </div>
+
+              {/* Detailed IP & Location Table */}
+              <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 overflow-hidden">
+                <div className="p-4 sm:p-5 border-b border-slate-100 dark:border-slate-800 flex flex-wrap items-center justify-between gap-3">
+                  <div>
+                    <h2 className="font-bold text-base">Address Generation & IP Log</h2>
+                    <p className="text-xs text-slate-400">
+                      Every generated temporary email with user IP, city, country & network ISP
+                    </p>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <div className="relative">
+                      <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                      <input
+                        type="text"
+                        value={geoSearch}
+                        onChange={(e) => setGeoSearch(e.target.value)}
+                        placeholder="Search email, IP, city, country..."
+                        className="pl-8 pr-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-xs outline-none focus:border-indigo-500"
+                      />
+                    </div>
+                    <button
+                      type="button"
+                      onClick={handleClearAnalytics}
+                      className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl border border-rose-200 dark:border-rose-500/30 text-rose-600 dark:text-rose-400 text-xs font-semibold hover:bg-rose-50 dark:hover:bg-rose-500/10"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                      Clear Logs
+                    </button>
+                  </div>
+                </div>
+
+                {filteredLogs.length === 0 ? (
+                  <div className="p-10 text-center text-xs sm:text-sm text-slate-400">
+                    {geoSearch ? 'No matching logs found.' : 'No generated address logs yet.'}
+                  </div>
+                ) : (
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-left text-xs">
+                      <thead className="bg-slate-50 dark:bg-slate-950 text-slate-500 dark:text-slate-400 uppercase tracking-wider text-[11px]">
+                        <tr>
+                          <th className="px-4 py-3 font-bold">Generated Email</th>
+                          <th className="px-4 py-3 font-bold">IP Address</th>
+                          <th className="px-4 py-3 font-bold">Location</th>
+                          <th className="px-4 py-3 font-bold">ISP / Network</th>
+                          <th className="px-4 py-3 font-bold">Source</th>
+                          <th className="px-4 py-3 font-bold">Time</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-100 dark:divide-slate-800/80">
+                        {filteredLogs.map((log) => (
+                          <tr key={log.id} className="hover:bg-slate-50/70 dark:hover:bg-slate-800/40">
+                            <td className="px-4 py-3 font-mono font-semibold text-slate-900 dark:text-white">
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setTab('mailboxes');
+                                  handleSelectAdminMailbox(log.address);
+                                }}
+                                className="hover:text-indigo-600 dark:hover:text-indigo-400 hover:underline text-left"
+                                title="Inspect this inbox"
+                              >
+                                {log.address}
+                              </button>
+                            </td>
+                            <td className="px-4 py-3 font-mono">
+                              <button
+                                type="button"
+                                onClick={() => copyText(log.clientIp, `ip_${log.id}`)}
+                                className="inline-flex items-center gap-1 hover:text-indigo-600 dark:hover:text-indigo-400"
+                                title="Copy IP"
+                              >
+                                <span>{log.clientIp || 'Unknown'}</span>
+                                <Copy className="w-3 h-3 opacity-50" />
+                              </button>
+                            </td>
+                            <td className="px-4 py-3">
+                              <span className="inline-flex items-center gap-1.5 font-medium">
+                                <span className="text-base leading-none">{getCountryFlag(log.country)}</span>
+                                <span>
+                                  {[log.city, log.region, getCountryLabel(log.country)]
+                                    .filter(Boolean)
+                                    .join(', ')}
+                                </span>
+                              </span>
+                            </td>
+                            <td className="px-4 py-3 text-slate-500 dark:text-slate-400 max-w-[200px] truncate">
+                              {log.isp || '—'}
+                            </td>
+                            <td className="px-4 py-3">
+                              <span className="px-2 py-0.5 rounded-md bg-slate-100 dark:bg-slate-800 font-semibold text-[11px]">
+                                {log.source}
+                              </span>
+                            </td>
+                            <td className="px-4 py-3 text-slate-400 whitespace-nowrap" title={formatFullDate(log.createdAt)}>
+                              {formatRelativeTime(log.createdAt)}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </div>
+            </div>
+          );
+        })()}
+
+        {/* TAB 4: SETTINGS */}
         {tab === 'settings' && (
           <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
             <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-6 space-y-4">

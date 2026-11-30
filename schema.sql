@@ -60,3 +60,21 @@ CREATE TABLE IF NOT EXISTS used_addresses (
   address_hash TEXT PRIMARY KEY,
   created_at TEXT NOT NULL
 );
+
+CREATE TABLE IF NOT EXISTS generation_logs (
+  id TEXT PRIMARY KEY,
+  address TEXT NOT NULL,
+  provider TEXT NOT NULL DEFAULT 'local',
+  source TEXT NOT NULL DEFAULT 'user',
+  client_ip TEXT NOT NULL DEFAULT '',
+  country TEXT NOT NULL DEFAULT 'XX',
+  city TEXT NOT NULL DEFAULT '',
+  region TEXT NOT NULL DEFAULT '',
+  isp TEXT NOT NULL DEFAULT '',
+  timezone TEXT NOT NULL DEFAULT '',
+  created_at TEXT NOT NULL,
+  expires_at INTEGER NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_gen_logs_created ON generation_logs (created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_gen_logs_expires ON generation_logs (expires_at);

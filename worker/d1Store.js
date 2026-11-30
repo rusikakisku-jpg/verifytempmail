@@ -76,6 +76,22 @@ export async function ensureInitialized(db, env = {}) {
         address_hash TEXT PRIMARY KEY,
         created_at TEXT NOT NULL
       )`),
+      db.prepare(`CREATE TABLE IF NOT EXISTS generation_logs (
+        id TEXT PRIMARY KEY,
+        address TEXT NOT NULL,
+        provider TEXT NOT NULL DEFAULT 'local',
+        source TEXT NOT NULL DEFAULT 'user',
+        client_ip TEXT NOT NULL DEFAULT '',
+        country TEXT NOT NULL DEFAULT 'XX',
+        city TEXT NOT NULL DEFAULT '',
+        region TEXT NOT NULL DEFAULT '',
+        isp TEXT NOT NULL DEFAULT '',
+        timezone TEXT NOT NULL DEFAULT '',
+        created_at TEXT NOT NULL,
+        expires_at INTEGER NOT NULL
+      )`),
+      db.prepare(`CREATE INDEX IF NOT EXISTS idx_gen_logs_created ON generation_logs (created_at DESC)`),
+      db.prepare(`CREATE INDEX IF NOT EXISTS idx_gen_logs_expires ON generation_logs (expires_at)`),
     ]);
     schemaInitialized = true;
   }
@@ -337,7 +353,142 @@ export async function pruneExpired(db, env) {
     db.prepare(`DELETE FROM attachments WHERE message_id IN (SELECT id FROM messages WHERE expires_at < ?)`).bind(now),
     db.prepare(`DELETE FROM messages WHERE expires_at < ?`).bind(now),
     db.prepare(`DELETE FROM mailboxes WHERE expires_at < ?`).bind(now),
+    db.prepare(`DELETE FROM generation_logs WHERE expires_at < ?`).bind(now),
   ]);
+}
+
+export async function logMailboxGeneration(
+  db,
+  env,
+  {
+    address,
+    provider = 'local',
+    source = 'user',
+    clientIp = '',
+    country = 'XX',
+    city = '',
+    region = '',
+    isp = '',
+    timezone = '',
+  }
+) {
+  if (!address) return;
+  await ensureInitialized(db, env);
+  const nowIso = new Date().toISOString();
+  const expiresAt = Date.now() + 30 * 24 * 60 * 60 * 1000; // Keep analytics logs 30 days
+  await db
+    .prepare(
+      `INSERT INTO generation_logs (
+        id, address, provider, source, client_ip, country, city, region, isp, timezone, created_at, expires_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+    )
+    .bind(
+      `gen_${randomHex(8)}`,
+      address.toLowerCase().trim(),
+      provider,
+      source,
+      String(clientIp || '').slice(0, 64),
+      String(country || 'XX').toUpperCase().slice(0, 8),
+      String(city || '').slice(0, 80),
+      String(region || '').slice(0, 80),
+      String(isp || '').slice(0, 120),
+      String(timezone || '').slice(0, 64),
+      nowIso,
+      expiresAt
+    )
+    .run();
+}
+
+export async function getGenerationAnalytics(db, env) {
+  await ensureInitialized(db, env);
+  const { results } = await db
+    .prepare(
+      `SELECT id, address, provider, source, client_ip, country, city, region, isp, timezone, created_at
+       FROM generation_logs
+       ORDER BY created_at DESC
+       LIMIT 300`
+    )
+    .all();
+
+  const rows = results || [];
+  const totalGenerated = rows.length;
+  const countryMap = new Map();
+  const cityMap = new Map();
+  const ipSet = new Set();
+
+  // 24h hourly buckets
+  const now = Date.now();
+  const hourlyBuckets = [];
+  const hourIndexMap = new Map();
+  for (let i = 23; i >= 0; i--) {
+    const t = new Date(now - i * 3600 * 1000);
+    const key = `${t.getUTCFullYear()}-${t.getUTCMonth()}-${t.getUTCDate()}-${t.getUTCHours()}`;
+    const label = `${String(t.getUTCHours()).padStart(2, '0')}:00`;
+    hourIndexMap.set(key, hourlyBuckets.length);
+    hourlyBuckets.push({ hourLabel: label, count: 0 });
+  }
+
+  for (const r of rows) {
+    if (r.client_ip && r.client_ip !== 'Unknown') ipSet.add(r.client_ip);
+    const cCode = r.country || 'XX';
+    countryMap.set(cCode, (countryMap.get(cCode) || 0) + 1);
+
+    if (r.city) {
+      const cityKey = `${r.city}|${cCode}`;
+      cityMap.set(cityKey, (cityMap.get(cityKey) || 0) + 1);
+    }
+
+    const dt = new Date(r.created_at);
+    const hKey = `${dt.getUTCFullYear()}-${dt.getUTCMonth()}-${dt.getUTCDate()}-${dt.getUTCHours()}`;
+    if (hourIndexMap.has(hKey)) {
+      hourlyBuckets[hourIndexMap.get(hKey)].count += 1;
+    }
+  }
+
+  const countries = Array.from(countryMap.entries())
+    .map(([country, count]) => ({
+      country,
+      count,
+      pct: totalGenerated > 0 ? Math.round((count / totalGenerated) * 100) : 0,
+    }))
+    .sort((a, b) => b.count - a.count)
+    .slice(0, 12);
+
+  const cities = Array.from(cityMap.entries())
+    .map(([key, count]) => {
+      const [city, country] = key.split('|');
+      return { city, country, count };
+    })
+    .sort((a, b) => b.count - a.count)
+    .slice(0, 10);
+
+  return {
+    totalGenerated,
+    uniqueCountries: Array.from(countryMap.keys()).filter((c) => c && c !== 'XX').length,
+    uniqueIps: ipSet.size,
+    countries,
+    cities,
+    hourly: hourlyBuckets,
+    recentLogs: rows.slice(0, 100).map((r) => ({
+      id: r.id,
+      address: r.address,
+      provider: r.provider,
+      source: r.source,
+      clientIp: r.client_ip,
+      country: r.country,
+      city: r.city,
+      region: r.region,
+      isp: r.isp,
+      timezone: r.timezone,
+      createdAt: r.created_at,
+    })),
+  };
+}
+
+export async function clearGenerationLogs(db, env) {
+  await ensureInitialized(db, env);
+  await db.prepare(`DELETE FROM generation_logs`).run();
+  return true;
 }
 
 export async function mailboxExists(db, env, address) {

@@ -28,6 +28,9 @@ import {
   purgeMailbox,
   pruneExpired,
   createSimulatedEmail,
+  logMailboxGeneration,
+  getGenerationAnalytics,
+  clearGenerationLogs,
 } from './d1Store.js';
 import {
   getMailTmDomains,
@@ -82,6 +85,32 @@ function getReqHost(c) {
   } catch {
     return '';
   }
+}
+
+function runBg(c, promise) {
+  try {
+    if (c.executionCtx && typeof c.executionCtx.waitUntil === 'function') {
+      c.executionCtx.waitUntil(promise.catch(() => {}));
+      return;
+    }
+  } catch {}
+  return promise.catch(() => {});
+}
+
+function extractClientGeo(c) {
+  const cf = c.req.raw?.cf || {};
+  const ip =
+    c.req.header('cf-connecting-ip') ||
+    (c.req.header('x-forwarded-for') || '').split(',')[0].trim() ||
+    '127.0.0.1';
+  return {
+    clientIp: ip,
+    country: String(cf.country || c.req.header('cf-ipcountry') || 'XX').toUpperCase(),
+    city: String(cf.city || ''),
+    region: String(cf.region || ''),
+    isp: String(cf.asOrganization || ''),
+    timezone: String(cf.timezone || ''),
+  };
 }
 
 function uint8ToBase64(bytes) {
@@ -232,6 +261,8 @@ app.post('/api/mailbox/create', async (c) => {
       }
     }
 
+    const geo = extractClientGeo(c);
+
     if (provider === 'local') {
       if (!customActive.some((d) => d.domain === domain)) {
         return c.json({ error: 'Selected custom domain is not active.' }, 400);
@@ -247,6 +278,7 @@ app.post('/api/mailbox/create', async (c) => {
         }
       }
       await registerMailbox(c.env.DB, c.env, address, { provider: 'local', source: 'user' });
+      await runBg(c, logMailboxGeneration(c.env.DB, c.env, { address, provider: 'local', source: 'user', ...geo }));
       return c.json({
         mailbox: {
           provider: 'local',
@@ -265,6 +297,7 @@ app.post('/api/mailbox/create', async (c) => {
         const address = `${username}@${domain}`;
         try {
           const mailbox = await createMailTmAccount(address, password);
+          await runBg(c, logMailboxGeneration(c.env.DB, c.env, { address: mailbox.address, provider: 'mailtm', source: 'user', ...geo }));
           return c.json({ mailbox });
         } catch (err) {
           if (requestedPrefix && (err.status === 422 || err.status === 409)) {
@@ -276,6 +309,7 @@ app.post('/api/mailbox/create', async (c) => {
           if (attempt === maxAttempts - 1) {
             if (!requestedPrefix && !requestedDomain && settings.enableGuerrillaPool) {
               const fallback = await createGuerrillaAccount(generateRandomUsername(), GUERRILLA_DOMAINS[0]);
+              await runBg(c, logMailboxGeneration(c.env.DB, c.env, { address: fallback.address, provider: 'guerrilla', source: 'user', ...geo }));
               return c.json({ mailbox: fallback });
             }
             throw err;
@@ -286,6 +320,7 @@ app.post('/api/mailbox/create', async (c) => {
 
     const username = requestedPrefix || generateRandomUsername();
     const mailbox = await createGuerrillaAccount(username, domain);
+    await runBg(c, logMailboxGeneration(c.env.DB, c.env, { address: mailbox.address, provider: 'guerrilla', source: 'user', ...geo }));
     return c.json({ mailbox });
   } catch (err) {
     return c.json({ error: err.message || 'Unable to provision mailbox right now.' }, 502);
@@ -587,10 +622,11 @@ app.get('/api/admin/overview', async (c) => {
     mailtmDomains = await getMailTmDomains();
   } catch {}
 
-  const [customDomains, mailboxes, recentMessages] = await Promise.all([
+  const [customDomains, mailboxes, recentMessages, analytics] = await Promise.all([
     listCustomDomains(c.env.DB, c.env),
     listAllMailboxes(c.env.DB, c.env),
     listRecentMessages(c.env.DB, c.env, 50),
+    getGenerationAnalytics(c.env.DB, c.env),
   ]);
 
   return c.json({
@@ -608,8 +644,14 @@ app.get('/api/admin/overview', async (c) => {
     },
     mailboxes,
     recentMessages,
+    analytics,
     detectedHost: getReqHost(c),
   });
+});
+
+app.delete('/api/admin/analytics', async (c) => {
+  await clearGenerationLogs(c.env.DB, c.env);
+  return c.json({ cleared: true });
 });
 
 app.patch('/api/admin/settings', async (c) => {
@@ -702,17 +744,22 @@ app.post('/api/admin/mailbox/generate', async (c) => {
       return c.json({ error: 'Main UI domain cannot be used for temp mail.' }, 403);
     }
 
+    const geo = extractClientGeo(c);
+
     if (provider === 'mailtm') {
       const mb = await createMailTmAccount(`${username}@${domain}`, randomHex(12));
+      await runBg(c, logMailboxGeneration(c.env.DB, c.env, { address: mb.address, provider: 'mailtm', source: 'admin', ...geo }));
       return c.json({ mailbox: mb });
     }
     if (provider === 'guerrilla') {
       const mb = await createGuerrillaAccount(username, domain);
+      await runBg(c, logMailboxGeneration(c.env.DB, c.env, { address: mb.address, provider: 'guerrilla', source: 'admin', ...geo }));
       return c.json({ mailbox: mb });
     }
 
     const address = `${username}@${domain}`;
     await registerMailbox(c.env.DB, c.env, address, { provider: 'local', source: 'admin' });
+    await runBg(c, logMailboxGeneration(c.env.DB, c.env, { address, provider: 'local', source: 'admin', ...geo }));
     return c.json({
       mailbox: {
         provider: 'local',
