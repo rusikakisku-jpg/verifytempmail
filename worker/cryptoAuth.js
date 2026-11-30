@@ -29,6 +29,11 @@ export function randomHex(byteLen = 12) {
   return toHex(bytes);
 }
 
+export async function sha256Hex(text) {
+  const buf = await crypto.subtle.digest('SHA-256', encoder.encode(String(text)));
+  return toHex(buf);
+}
+
 function constantTimeEqual(a, b) {
   if (a.length !== b.length) return false;
   let diff = 0;

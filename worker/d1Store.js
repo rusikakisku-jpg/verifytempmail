@@ -1,4 +1,4 @@
-import { hashPassword, verifyPasswordHash, randomHex } from './cryptoAuth.js';
+import { hashPassword, verifyPasswordHash, randomHex, sha256Hex } from './cryptoAuth.js';
 import { extractVerificationArtifacts, sanitizeEmailHtml } from './otpExtractor.js';
 
 const DOMAIN_REGEX = /^(?=.{4,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/;
@@ -72,6 +72,10 @@ export async function ensureInitialized(db, env = {}) {
         content_base64 TEXT NOT NULL
       )`),
       db.prepare(`CREATE INDEX IF NOT EXISTS idx_attachments_msg ON attachments (message_id)`),
+      db.prepare(`CREATE TABLE IF NOT EXISTS used_addresses (
+        address_hash TEXT PRIMARY KEY,
+        created_at TEXT NOT NULL
+      )`),
     ]);
     schemaInitialized = true;
   }
@@ -339,27 +343,39 @@ export async function pruneExpired(db, env) {
 export async function mailboxExists(db, env, address) {
   await ensureInitialized(db, env);
   const key = address.toLowerCase().trim();
-  const row = await db
-    .prepare(`SELECT address FROM mailboxes WHERE address = ? AND expires_at >= ?`)
-    .bind(key, Date.now())
-    .first();
-  return Boolean(row);
+  const addrHash = await sha256Hex(key);
+  const [activeRow, usedRow] = await Promise.all([
+    db
+      .prepare(`SELECT address FROM mailboxes WHERE address = ? AND expires_at >= ?`)
+      .bind(key, Date.now())
+      .first(),
+    db
+      .prepare(`SELECT address_hash FROM used_addresses WHERE address_hash = ?`)
+      .bind(addrHash)
+      .first(),
+  ]);
+  return Boolean(activeRow || usedRow);
 }
 
 export async function registerMailbox(db, env, address, { provider = 'local', source = 'user' } = {}) {
   const settings = await getSettings(db, env);
   const key = address.toLowerCase().trim();
+  const addrHash = await sha256Hex(key);
   const nowIso = new Date().toISOString();
   const expiresAt = Date.now() + settings.ttlMinutes * 60 * 1000;
 
-  await db
-    .prepare(
-      `INSERT INTO mailboxes (address, provider, source, created_at, expires_at)
-       VALUES (?, ?, ?, ?, ?)
-       ON CONFLICT(address) DO UPDATE SET expires_at = excluded.expires_at`
-    )
-    .bind(key, provider, source, nowIso, expiresAt)
-    .run();
+  await db.batch([
+    db
+      .prepare(
+        `INSERT INTO mailboxes (address, provider, source, created_at, expires_at)
+         VALUES (?, ?, ?, ?, ?)
+         ON CONFLICT(address) DO UPDATE SET expires_at = excluded.expires_at`
+      )
+      .bind(key, provider, source, nowIso, expiresAt),
+    db
+      .prepare(`INSERT OR IGNORE INTO used_addresses (address_hash, created_at) VALUES (?, ?)`)
+      .bind(addrHash, nowIso),
+  ]);
 }
 
 export async function addMessage(db, env, address, rawMsg) {

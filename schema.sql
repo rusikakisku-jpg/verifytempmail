@@ -55,3 +55,8 @@ CREATE TABLE IF NOT EXISTS attachments (
 );
 
 CREATE INDEX IF NOT EXISTS idx_attachments_msg ON attachments (message_id);
+
+CREATE TABLE IF NOT EXISTS used_addresses (
+  address_hash TEXT PRIMARY KEY,
+  created_at TEXT NOT NULL
+);
