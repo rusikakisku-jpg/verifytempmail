@@ -363,11 +363,6 @@ export function SiteFooter({ onNavigate }) {
                   Security
                 </a>
               </li>
-              <li>
-                <a href="/api-docs" onClick={(e) => handleSpaLinkClick(e, '/api-docs', onNavigate)} className="hover:text-indigo-600 dark:hover:text-indigo-400">
-                  Developer API
-                </a>
-              </li>
             </ul>
           </div>
 
