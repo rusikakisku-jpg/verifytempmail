@@ -442,15 +442,12 @@ export default function App() {
           <>
             <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 pt-6 pb-12">
               <div className="flex items-start justify-center gap-6">
-                {/* Left Vertical Ad Slot */}
+                {/* Left Reserved Ad Rail Spacer (hidden until ads are enabled) */}
                 <aside
                   id="ad-left-rail"
-                  aria-label="Left vertical ad space"
-                  className="hidden xl:flex flex-col items-center justify-center w-[160px] 2xl:w-[180px] shrink-0 sticky top-20 min-h-[600px] rounded-2xl border border-dashed border-slate-200/80 dark:border-slate-800/80 bg-white/40 dark:bg-slate-900/30 text-[11px] font-semibold uppercase tracking-widest text-slate-400 dark:text-slate-600 select-none"
-                >
-                  <span>Ad Space</span>
-                  <span className="text-[10px] font-mono mt-1 opacity-75">160 × 600</span>
-                </aside>
+                  aria-hidden="true"
+                  className="hidden xl:block w-[160px] 2xl:w-[180px] shrink-0"
+                />
 
                 {/* Center TempMail Console & Inbox */}
                 <div className="flex-1 min-w-0 max-w-5xl space-y-5">
@@ -494,15 +491,12 @@ export default function App() {
                   />
                 </div>
 
-                {/* Right Vertical Ad Slot */}
+                {/* Right Reserved Ad Rail Spacer (hidden until ads are enabled) */}
                 <aside
                   id="ad-right-rail"
-                  aria-label="Right vertical ad space"
-                  className="hidden xl:flex flex-col items-center justify-center w-[160px] 2xl:w-[180px] shrink-0 sticky top-20 min-h-[600px] rounded-2xl border border-dashed border-slate-200/80 dark:border-slate-800/80 bg-white/40 dark:bg-slate-900/30 text-[11px] font-semibold uppercase tracking-widest text-slate-400 dark:text-slate-600 select-none"
-                >
-                  <span>Ad Space</span>
-                  <span className="text-[10px] font-mono mt-1 opacity-75">160 × 600</span>
-                </aside>
+                  aria-hidden="true"
+                  className="hidden xl:block w-[160px] 2xl:w-[180px] shrink-0"
+                />
               </div>
             </div>
 

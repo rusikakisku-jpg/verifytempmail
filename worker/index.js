@@ -489,6 +489,34 @@ async function requireAdmin(c, next) {
   await next();
 }
 
+function isAdminHostAllowed(hostname, env = {}) {
+  const host = String(hostname || '').toLowerCase().trim();
+  if (!host) return true;
+  if (
+    host === 'localhost' ||
+    host === '127.0.0.1' ||
+    /^\d{1,3}(\.\d{1,3}){3}$/.test(host) ||
+    host.startsWith('setup.')
+  ) {
+    return true;
+  }
+  const configuredAdminHost = String(env.ADMIN_HOST || '').toLowerCase().trim();
+  if (configuredAdminHost && host === configuredAdminHost) {
+    return true;
+  }
+  return false;
+}
+
+app.use('/api/admin/*', async (c, next) => {
+  if (!isAdminHostAllowed(getReqHost(c), c.env)) {
+    return c.json({ error: 'Not found.' }, 404);
+  }
+  if (['/api/admin/login', '/api/admin/logout', '/api/admin/session'].includes(c.req.path)) {
+    return next();
+  }
+  return requireAdmin(c, next);
+});
+
 app.post('/api/admin/login', async (c) => {
   try {
     const { password } = await c.req.json().catch(() => ({}));
@@ -518,13 +546,6 @@ app.get('/api/admin/session', async (c) => {
   const settings = await getSettings(c.env.DB, c.env);
   const authenticated = await verifyAdminToken(extractAdminToken(c), settings.jwtSecret);
   return c.json({ authenticated });
-});
-
-app.use('/api/admin/*', async (c, next) => {
-  if (['/api/admin/login', '/api/admin/logout', '/api/admin/session'].includes(c.req.path)) {
-    return next();
-  }
-  return requireAdmin(c, next);
 });
 
 app.post('/api/admin/change-password', async (c) => {

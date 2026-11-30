@@ -172,13 +172,20 @@ export function isMainDomainCheck(domain, configuredMain = '', reqHostname = '')
   const clean = normalizeDomain(domain);
   if (!clean) return false;
   const main = normalizeDomain(configuredMain);
-  if (main && (clean === main || clean === `www.${main}` || `www.${clean}` === main)) {
+  if (
+    main &&
+    (clean === main ||
+      clean === `www.${main}` ||
+      clean === `setup.${main}` ||
+      `www.${clean}` === main ||
+      `setup.${clean}` === main)
+  ) {
     return true;
   }
   const hostClean = normalizeDomain(reqHostname);
   if (hostClean && isValidDomain(hostClean)) {
-    const bareHost = hostClean.replace(/^www\./, '');
-    const bareDomain = clean.replace(/^www\./, '');
+    const bareHost = hostClean.replace(/^(?:www|setup)\./, '');
+    const bareDomain = clean.replace(/^(?:www|setup)\./, '');
     if (bareHost === bareDomain) return true;
   }
   return false;

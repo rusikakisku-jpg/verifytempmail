@@ -50,14 +50,9 @@ export default function Navbar({
           <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-indigo-600 via-blue-600 to-emerald-500 flex items-center justify-center shadow-md shadow-indigo-500/20 group-hover:scale-105 transition-transform">
             <ShieldCheck className="w-5 h-5 text-white" />
           </div>
-          <div className="flex flex-col">
-            <span className="font-extrabold text-base sm:text-lg tracking-tight text-slate-900 dark:text-white leading-none">
-              Verify <span className="text-indigo-600 dark:text-indigo-400">TempMail</span>
-            </span>
-            <span className="text-[10px] font-semibold uppercase tracking-widest text-slate-400 dark:text-slate-500 mt-0.5 hidden sm:block">
-              Private Disposable Email
-            </span>
-          </div>
+          <span className="font-extrabold text-base sm:text-lg tracking-tight text-slate-900 dark:text-white leading-none">
+            Verify <span className="text-indigo-600 dark:text-indigo-400">TempMail</span>
+          </span>
         </a>
 
         {/* Clean Centered Navigation */}
