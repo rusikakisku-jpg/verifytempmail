@@ -2,7 +2,8 @@ import React, { useState, useEffect, useRef, useCallback } from 'react';
 import Navbar from './components/Navbar';
 import EmailHeroCard from './components/EmailHeroCard';
 import InboxWorkspace from './components/InboxWorkspace';
-import LandingSections from './components/LandingSections';
+import { LandingContent, SiteFooter } from './components/LandingSections';
+import InfoPageView, { PAGE_META } from './components/InfoPages';
 import ToastContainer from './components/Toast';
 import {
   CustomAliasModal,
@@ -69,6 +70,28 @@ export default function App() {
   const [historyModalOpen, setHistoryModalOpen] = useState(false);
   const [apiModalOpen, setApiModalOpen] = useState(false);
   const [legalModalState, setLegalModalState] = useState({ open: false, tab: 'privacy' });
+  const [currentPath, setCurrentPath] = useState(() => {
+    const p = typeof window !== 'undefined' ? window.location.pathname : '/';
+    return PAGE_META[p] ? p : '/';
+  });
+
+  useEffect(() => {
+    const onPopState = () => {
+      const p = window.location.pathname;
+      setCurrentPath(PAGE_META[p] ? p : '/');
+    };
+    window.addEventListener('popstate', onPopState);
+    return () => window.removeEventListener('popstate', onPopState);
+  }, []);
+
+  const navigate = useCallback((toPath) => {
+    const target = PAGE_META[toPath] ? toPath : '/';
+    if (window.location.pathname !== target) {
+      window.history.pushState({}, '', target);
+    }
+    setCurrentPath(target);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }, []);
 
   const knownIdsRef = useRef(new Set());
   const firstSyncRef = useRef(true);
@@ -390,52 +413,60 @@ export default function App() {
         historyCount={vault.length}
         onOpenHistory={() => setHistoryModalOpen(true)}
         onOpenApi={() => setApiModalOpen(true)}
+        currentPath={currentPath}
+        onNavigate={navigate}
       />
 
       <main className="flex-1">
-        <EmailHeroCard
-          mailbox={mailbox}
-          loadingMailbox={loadingMailbox}
-          refreshing={refreshing}
-          countdown={countdown}
-          autoRefresh={autoRefresh}
-          unreadCount={unreadCount}
-          onCopyAddress={(addr) => copyToClipboard(addr, 'Temporary email copied!')}
-          onRandomize={() => provisionNewMailbox({})}
-          onOpenCustom={() => setCustomModalOpen(true)}
-          onOpenQr={() => setQrModalOpen(true)}
-          onManualRefresh={() => syncInbox(true)}
-          onToggleAutoRefresh={() => setAutoRefresh((v) => !v)}
-          onSimulateEmail={handleSimulateEmail}
-          simulating={simulating}
-        />
+        {PAGE_META[currentPath] ? (
+          <InfoPageView path={currentPath} onNavigate={navigate} />
+        ) : (
+          <>
+            <EmailHeroCard
+              mailbox={mailbox}
+              loadingMailbox={loadingMailbox}
+              refreshing={refreshing}
+              countdown={countdown}
+              autoRefresh={autoRefresh}
+              unreadCount={unreadCount}
+              totalCount={messages.length}
+              onCopyAddress={(addr) => copyToClipboard(addr, 'Temporary email copied!')}
+              onRandomize={() => provisionNewMailbox({})}
+              onOpenCustom={() => setCustomModalOpen(true)}
+              onOpenQr={() => setQrModalOpen(true)}
+              onManualRefresh={() => syncInbox(true)}
+              onToggleAutoRefresh={() => setAutoRefresh((v) => !v)}
+              onSimulateEmail={handleSimulateEmail}
+              simulating={simulating}
+            />
 
-        <InboxWorkspace
-          mailbox={mailbox}
-          messages={messages}
-          selectedId={selectedId}
-          selectedMessage={selectedMessage}
-          loadingList={loadingList}
-          loadingDetail={loadingDetail}
-          blockImages={blockImages}
-          onToggleBlockImages={handleToggleBlockImages}
-          onSelectMessage={(id) => handleSelectMessage(id)}
-          onBackToList={() => {
-            setSelectedId(null);
-            setSelectedMessage(null);
-          }}
-          onDeleteMessage={handleDeleteMessage}
-          onCopyText={copyToClipboard}
-          onExportSource={handleExportSource}
-          onSimulateEmail={handleSimulateEmail}
-          onManualRefresh={() => syncInbox(true)}
-        />
+            <InboxWorkspace
+              mailbox={mailbox}
+              messages={messages}
+              selectedId={selectedId}
+              selectedMessage={selectedMessage}
+              loadingList={loadingList}
+              loadingDetail={loadingDetail}
+              blockImages={blockImages}
+              onToggleBlockImages={handleToggleBlockImages}
+              onSelectMessage={(id) => handleSelectMessage(id)}
+              onBackToList={() => {
+                setSelectedId(null);
+                setSelectedMessage(null);
+              }}
+              onDeleteMessage={handleDeleteMessage}
+              onCopyText={copyToClipboard}
+              onExportSource={handleExportSource}
+              onSimulateEmail={handleSimulateEmail}
+              onManualRefresh={() => syncInbox(true)}
+            />
 
-        <LandingSections
-          onOpenApi={() => setApiModalOpen(true)}
-          onOpenLegal={(tab) => setLegalModalState({ open: true, tab })}
-        />
+            <LandingContent onNavigate={navigate} />
+          </>
+        )}
       </main>
+
+      <SiteFooter onNavigate={navigate} />
 
       <CustomAliasModal
         open={customModalOpen}

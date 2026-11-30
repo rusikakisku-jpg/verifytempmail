@@ -40,6 +40,7 @@ export default function InboxWorkspace({
   onManualRefresh,
 }) {
   const [searchQuery, setSearchQuery] = useState('');
+  const [filterMode, setFilterMode] = useState('all'); // 'all' | 'unread'
   const [viewMode, setViewMode] = useState('html'); // 'html' | 'text' | 'raw'
   const [rawSource, setRawSource] = useState('');
   const [loadingRaw, setLoadingRaw] = useState(false);
@@ -48,15 +49,16 @@ export default function InboxWorkspace({
 
   const filteredMessages = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
-    if (!q) return messages;
     return messages.filter((m) => {
+      if (filterMode === 'unread' && m.seen) return false;
+      if (!q) return true;
       const sender = `${m.from?.name || ''} ${m.from?.address || ''}`.toLowerCase();
       const subj = (m.subject || '').toLowerCase();
       const intro = (m.intro || '').toLowerCase();
       const otps = (m.otps || []).join(' ').toLowerCase();
       return sender.includes(q) || subj.includes(q) || intro.includes(q) || otps.includes(q);
     });
-  }, [messages, searchQuery]);
+  }, [messages, searchQuery, filterMode]);
 
   const sanitizedHtmlDoc = useMemo(() => {
     if (!selectedMessage) return '';
@@ -73,7 +75,7 @@ export default function InboxWorkspace({
 <style>
   body {
     margin: 0;
-    padding: 18px;
+    padding: 20px;
     font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
     font-size: 14px;
     line-height: 1.6;
@@ -110,7 +112,6 @@ export default function InboxWorkspace({
     }
   };
 
-  // Reset rawSource when selectedId changes
   React.useEffect(() => {
     setRawSource('');
     setViewMode('html');
@@ -118,42 +119,66 @@ export default function InboxWorkspace({
   }, [selectedId]);
 
   const showMobileDetail = Boolean(selectedId);
+  const unreadCount = messages.filter((m) => !m.seen).length;
 
   return (
     <section id="inbox-section" className="pb-14">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         <div className="rounded-2xl sm:rounded-3xl border border-slate-200/90 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-soft overflow-hidden">
-          {/* Workspace Header */}
-          <div className="px-4 sm:px-6 py-3.5 border-b border-slate-200/80 dark:border-slate-800 bg-slate-50/80 dark:bg-slate-900/60 flex flex-wrap items-center justify-between gap-3">
-            <div className="flex items-center gap-2.5">
-              <div className="w-8 h-8 rounded-xl bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 flex items-center justify-center">
+          {/* Pro Client Toolbar */}
+          <div className="px-4 sm:px-6 py-3.5 border-b border-slate-200/80 dark:border-slate-800 bg-slate-50/90 dark:bg-slate-900/70 flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-3">
+              <div className="w-9 h-9 rounded-xl bg-indigo-600/10 border border-indigo-500/20 text-indigo-600 dark:text-indigo-400 flex items-center justify-center">
                 <Inbox className="w-4 h-4" />
               </div>
               <div>
                 <h2 className="text-sm sm:text-base font-bold text-slate-900 dark:text-white leading-tight">
-                  Inbox
+                  Live Inbox
                 </h2>
                 <p className="text-xs text-slate-500 dark:text-slate-400">
-                  {messages.length} {messages.length === 1 ? 'message' : 'messages'} received
+                  {messages.length} total • {unreadCount} unread
                 </p>
+              </div>
+
+              <div className="hidden sm:flex items-center gap-1 ml-2 bg-slate-200/70 dark:bg-slate-800 p-1 rounded-xl text-xs font-semibold">
+                <button
+                  onClick={() => setFilterMode('all')}
+                  className={`px-2.5 py-1 rounded-lg transition-colors ${
+                    filterMode === 'all'
+                      ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-sm'
+                      : 'text-slate-500 hover:text-slate-800 dark:hover:text-slate-200'
+                  }`}
+                >
+                  All
+                </button>
+                <button
+                  onClick={() => setFilterMode('unread')}
+                  className={`px-2.5 py-1 rounded-lg transition-colors ${
+                    filterMode === 'unread'
+                      ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-sm'
+                      : 'text-slate-500 hover:text-slate-800 dark:hover:text-slate-200'
+                  }`}
+                >
+                  Unread
+                </button>
               </div>
             </div>
 
-            <div className="relative w-full sm:w-64">
+            <div className="relative w-full sm:w-72">
               <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
               <input
                 type="text"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Search sender, subject, OTP..."
+                placeholder="Search sender, subject, or OTP..."
                 className="w-full pl-9 pr-3 py-2 text-xs sm:text-sm rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-800 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-500/30 focus:border-indigo-500"
               />
             </div>
           </div>
 
-          {/* Split Pane Grid */}
-          <div className="grid grid-cols-1 lg:grid-cols-12 min-h-[520px]">
-            {/* Left Message List */}
+          {/* Split-Pane Layout */}
+          <div className="grid grid-cols-1 lg:grid-cols-12 min-h-[540px]">
+            {/* Left Pane: Message List */}
             <div
               className={`lg:col-span-5 border-b lg:border-b-0 lg:border-r border-slate-200/80 dark:border-slate-800 flex flex-col ${
                 showMobileDetail ? 'hidden lg:flex' : 'flex'
@@ -162,8 +187,8 @@ export default function InboxWorkspace({
               {loadingList && messages.length === 0 ? (
                 <div className="p-6 space-y-3">
                   {[1, 2, 3].map((n) => (
-                    <div key={n} className="animate-pulse flex gap-3 p-3 rounded-xl bg-slate-100 dark:bg-slate-800/60">
-                      <div className="w-10 h-10 rounded-full bg-slate-200 dark:bg-slate-700 shrink-0" />
+                    <div key={n} className="animate-pulse flex gap-3 p-3.5 rounded-xl bg-slate-100 dark:bg-slate-800/60">
+                      <div className="w-10 h-10 rounded-xl bg-slate-200 dark:bg-slate-700 shrink-0" />
                       <div className="flex-1 space-y-2">
                         <div className="h-3.5 bg-slate-200 dark:bg-slate-700 rounded w-1/2" />
                         <div className="h-3 bg-slate-200 dark:bg-slate-700 rounded w-3/4" />
@@ -172,45 +197,45 @@ export default function InboxWorkspace({
                   ))}
                 </div>
               ) : filteredMessages.length === 0 ? (
-                <div className="flex-1 flex flex-col items-center justify-center text-center p-8 min-h-[420px]">
+                <div className="flex-1 flex flex-col items-center justify-center text-center p-8 min-h-[440px]">
                   <div className="relative mb-5">
-                    <div className="w-16 h-16 rounded-2xl bg-indigo-50 dark:bg-indigo-500/10 border border-indigo-200/60 dark:border-indigo-500/20 flex items-center justify-center text-indigo-600 dark:text-indigo-400">
+                    <div className="w-16 h-16 rounded-2xl bg-indigo-50 dark:bg-indigo-500/10 border border-indigo-200/70 dark:border-indigo-500/20 flex items-center justify-center text-indigo-600 dark:text-indigo-400">
                       <MailOpen className="w-8 h-8" />
                     </div>
                     <span className="absolute -top-1 -right-1 flex h-4 w-4">
-                      <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-indigo-400 opacity-75" />
-                      <span className="relative inline-flex rounded-full h-4 w-4 bg-indigo-500" />
+                      <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75" />
+                      <span className="relative inline-flex rounded-full h-4 w-4 bg-emerald-500" />
                     </span>
                   </div>
                   <h3 className="text-base font-bold text-slate-900 dark:text-white">
-                    {searchQuery ? 'No matching emails' : 'Waiting for incoming emails...'}
+                    {searchQuery || filterMode === 'unread' ? 'No matching emails' : 'Ready for incoming mail'}
                   </h3>
                   <p className="mt-1.5 text-xs sm:text-sm text-slate-500 dark:text-slate-400 max-w-xs">
-                    {searchQuery
-                      ? 'Try clearing your search filter.'
-                      : 'Use your temporary email above on any website. New emails and OTPs appear here automatically.'}
+                    {searchQuery || filterMode === 'unread'
+                      ? 'Try clearing your filter or search query.'
+                      : 'Paste your disposable email into any signup form. Incoming messages and OTP codes appear here automatically.'}
                   </p>
-                  {!searchQuery && (
+                  {!searchQuery && filterMode === 'all' && (
                     <div className="mt-5 flex flex-wrap justify-center gap-2">
                       <button
                         onClick={onSimulateEmail}
-                        className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold shadow-sm transition-colors"
+                        className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold shadow-sm transition-colors"
                       >
                         <Sparkles className="w-3.5 h-3.5" />
-                        Send Test Verification Mail
+                        Send Test OTP Mail
                       </button>
                       <button
                         onClick={onManualRefresh}
-                        className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200 text-xs font-semibold transition-colors"
+                        className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200 text-xs font-semibold transition-colors"
                       >
                         <RefreshCw className="w-3.5 h-3.5" />
-                        Check Now
+                        Refresh Now
                       </button>
                     </div>
                   )}
                 </div>
               ) : (
-                <div className="divide-y divide-slate-100 dark:divide-slate-800/80 overflow-y-auto max-h-[640px]">
+                <div className="divide-y divide-slate-100 dark:divide-slate-800/80 overflow-y-auto max-h-[660px]">
                   {filteredMessages.map((msg) => {
                     const active = msg.id === selectedId;
                     const { initials, palette } = getSenderAvatar(msg.from);
@@ -275,7 +300,7 @@ export default function InboxWorkspace({
                             </div>
 
                             <p className="mt-1 text-xs text-slate-500 dark:text-slate-400 line-clamp-1">
-                              {msg.intro || 'Click to open full message'}
+                              {msg.intro || 'Click to view message'}
                             </p>
 
                             {primaryOtp && (
@@ -307,29 +332,29 @@ export default function InboxWorkspace({
               )}
             </div>
 
-            {/* Right Message Reader */}
+            {/* Right Pane: Email Reader */}
             <div
               className={`lg:col-span-7 flex flex-col bg-white dark:bg-slate-900 ${
                 showMobileDetail ? 'flex' : 'hidden lg:flex'
               }`}
             >
               {!selectedId ? (
-                <div className="flex-1 flex flex-col items-center justify-center text-center p-10 min-h-[420px] text-slate-400 dark:text-slate-500">
+                <div className="flex-1 flex flex-col items-center justify-center text-center p-10 min-h-[440px] text-slate-400 dark:text-slate-500">
                   <div className="w-14 h-14 rounded-2xl bg-slate-100 dark:bg-slate-800/80 flex items-center justify-center mb-3">
                     <MailOpen className="w-7 h-7" />
                   </div>
                   <p className="text-sm font-semibold text-slate-600 dark:text-slate-300">
-                    Select a message to read
+                    Select an email to inspect
                   </p>
                   <p className="text-xs mt-1 max-w-xs">
-                    All emails are automatically sanitized against tracking scripts and unsafe HTML.
+                    HTML content is sanitized and isolated inside a secure sandbox frame.
                   </p>
                 </div>
               ) : loadingDetail ? (
-                <div className="flex-1 flex flex-col items-center justify-center p-10 min-h-[420px] gap-3">
+                <div className="flex-1 flex flex-col items-center justify-center p-10 min-h-[440px] gap-3">
                   <RefreshCw className="w-6 h-6 animate-spin text-indigo-500" />
                   <p className="text-sm text-slate-500 dark:text-slate-400 font-medium">
-                    Decrypting and sanitizing message...
+                    Loading & sanitizing message...
                   </p>
                 </div>
               ) : selectedMessage ? (
@@ -341,10 +366,10 @@ export default function InboxWorkspace({
                       className="lg:hidden inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-100 dark:bg-slate-800 text-xs font-semibold text-slate-700 dark:text-slate-200"
                     >
                       <ArrowLeft className="w-3.5 h-3.5" />
-                      Back
+                      Inbox
                     </button>
 
-                    <div className="flex items-center gap-1.5 bg-slate-100 dark:bg-slate-800 p-1 rounded-xl">
+                    <div className="flex items-center gap-1 bg-slate-100 dark:bg-slate-800 p-1 rounded-xl">
                       {['html', 'text', 'raw'].map((mode) => (
                         <button
                           key={mode}
@@ -372,7 +397,7 @@ export default function InboxWorkspace({
                       >
                         {blockImages ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
                         <span className="hidden sm:inline">
-                          {blockImages ? 'Images Blocked' : 'Images On'}
+                          {blockImages ? 'Trackers Blocked' : 'Images On'}
                         </span>
                       </button>
 
@@ -415,7 +440,6 @@ export default function InboxWorkspace({
                       <span>{formatFullDate(selectedMessage.createdAt)}</span>
                     </div>
 
-                    {/* Smart OTP & Verification Link Banner */}
                     {(selectedMessage.otps?.length > 0 || selectedMessage.verificationLinks?.length > 0) && (
                       <div className="mt-4 p-3.5 rounded-xl bg-gradient-to-r from-emerald-500/10 via-teal-500/10 to-cyan-500/10 border border-emerald-500/25 flex flex-wrap items-center justify-between gap-3">
                         <div className="flex flex-wrap items-center gap-2">
@@ -478,9 +502,7 @@ export default function InboxWorkspace({
                                 const h = Math.min(Math.max(doc.body.scrollHeight + 24, 340), 900);
                                 setIframeHeight(h);
                               }
-                            } catch {
-                              // Ignore cross-origin frame access if blocked
-                            }
+                            } catch {}
                           }}
                           className="w-full border-0 bg-white"
                         />
@@ -499,7 +521,6 @@ export default function InboxWorkspace({
                       </pre>
                     )}
 
-                    {/* Attachments */}
                     {selectedMessage.attachments?.length > 0 && (
                       <div className="mt-5 pt-4 border-t border-slate-100 dark:border-slate-800">
                         <h4 className="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-2.5 flex items-center gap-1.5">

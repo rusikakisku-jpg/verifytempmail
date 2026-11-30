@@ -9,43 +9,45 @@ import {
   ChevronDown,
   Lock,
   CheckCircle2,
+  ArrowRight,
+  Globe,
 } from 'lucide-react';
 
 const FEATURES = [
   {
     icon: KeyRound,
     title: 'Instant OTP Auto-Detection',
-    desc: 'Automatically scans incoming emails for 4–8 digit verification codes and activation links so you can copy them in one click.',
+    desc: 'Automatically extracts 4–8 digit verification codes and confirmation links into a 1-click copy banner.',
     color: 'text-emerald-600 dark:text-emerald-400 bg-emerald-500/10 border-emerald-500/20',
   },
   {
     icon: ShieldCheck,
     title: 'XSS-Safe & Tracker Shield',
-    desc: 'Every email is server-sanitized and rendered inside a strict sandbox frame with one-click external tracking pixel blocking.',
+    desc: 'Every HTML message is scrubbed and rendered inside an isolated sandbox frame with external pixel blocking.',
     color: 'text-indigo-600 dark:text-indigo-400 bg-indigo-500/10 border-indigo-500/20',
   },
   {
     icon: Zap,
-    title: 'Multi-Cloud Real Domains',
-    desc: 'Powered by redundant real disposable MX pools with automatic failover so verification emails arrive reliably in seconds.',
+    title: 'Global Edge & Multi-MX',
+    desc: 'Redundant custom & cloud MX pools ensure verification emails arrive in seconds with zero downtime.',
     color: 'text-amber-600 dark:text-amber-400 bg-amber-500/10 border-amber-500/20',
   },
   {
     icon: Layers,
-    title: 'Multi-Inbox Session Vault',
-    desc: 'Generate multiple disposable identities for different sign-ups and switch between your active sessions anytime.',
+    title: 'Multi-Inbox Vault',
+    desc: 'Switch seamlessly between up to 10 active disposable addresses saved locally in your browser.',
     color: 'text-sky-600 dark:text-sky-400 bg-sky-500/10 border-sky-500/20',
   },
   {
     icon: QrCode,
-    title: 'QR Code Mobile Handoff',
-    desc: 'Signing up on your phone? Scan the crisp offline QR code right from your desktop to transfer your temp address instantly.',
+    title: 'QR Mobile Handoff',
+    desc: 'Scan the generated SVG QR code with your phone camera to transfer your temporary address instantly.',
     color: 'text-violet-600 dark:text-violet-400 bg-violet-500/10 border-violet-500/20',
   },
   {
     icon: Code2,
-    title: 'REST API & Self-Host SMTP',
-    desc: 'Includes clean JSON endpoints for QA automation plus an optional built-in SMTP server for your own custom domains.',
+    title: 'Developer JSON API',
+    desc: 'Built-in REST endpoints for Playwright, Cypress, and CI signup verification automation.',
     color: 'text-cyan-600 dark:text-cyan-400 bg-cyan-500/10 border-cyan-500/20',
   },
 ];
@@ -53,44 +55,47 @@ const FEATURES = [
 const FAQS = [
   {
     q: 'Are emails received on Verify TempMail real?',
-    a: 'Yes! Verify TempMail connects directly to live disposable mail infrastructure with real MX records, meaning you can receive real sign-up confirmations, newsletters, and OTP codes from websites.',
+    a: 'Yes. Verify TempMail uses live disposable MX infrastructure so real websites, SaaS trials, and OTP verification systems deliver messages directly to your inbox.',
   },
   {
-    q: 'How does the OTP auto-extractor work?',
-    a: 'Whenever a message arrives, Verify TempMail scans the subject and body for verification codes and confirmation links, surfacing a green 1-click Copy OTP badge right in your inbox list.',
+    q: 'How does OTP auto-extraction work?',
+    a: 'Every incoming message subject and body is scanned for verification codes and confirmation URLs, surfacing a 1-click Copy OTP button in both the inbox list and reader.',
+  },
+  {
+    q: 'Is it safe to open unknown HTML emails?',
+    a: 'Yes. All HTML is sanitized on both server and client, rendered in a strict iframe sandbox, and remote images are blocked by default to prevent tracking.',
   },
   {
     q: 'Can I choose my own custom username or domain?',
-    a: 'Yes. Click "Custom Alias / Domain" to enter your preferred prefix and choose from our pool of active domains.',
+    a: 'Yes. Click "Custom Alias & Domain" above the inbox to pick your own handle and select any available domain.',
   },
   {
-    q: 'Is it safe to open HTML emails here?',
-    a: 'Yes. All incoming HTML is scrubbed of scripts and unsafe attributes before rendering inside an isolated iframe. You can also keep "Images Blocked" enabled to block hidden tracking pixels.',
-  },
-  {
-    q: 'Should I use a temporary email for important accounts?',
-    a: 'No. Temporary inboxes are designed for privacy, trials, downloads, and QA testing. Always use your permanent email for banking, legal, or long-term accounts.',
+    q: 'Should I use a disposable address for banking or recovery?',
+    a: 'No. Temporary addresses expire automatically and are meant strictly for privacy, software testing, and non-sensitive sign-ups.',
   },
 ];
 
-export default function LandingSections({ onOpenApi, onOpenLegal }) {
+export function LandingContent({ onNavigate }) {
   const [openFaq, setOpenFaq] = useState(0);
 
   return (
     <>
-      {/* Trust Strip */}
-      <section className="py-6 border-y border-slate-200/80 dark:border-slate-800/80 bg-white/60 dark:bg-slate-900/40">
+      {/* Enterprise Trust Strip */}
+      <section className="py-5 border-y border-slate-200/80 dark:border-slate-800/80 bg-white/70 dark:bg-slate-900/50">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 grid grid-cols-2 md:grid-cols-4 gap-4 text-center">
           {[
-            { label: 'Zero Signup Required', icon: CheckCircle2 },
-            { label: 'Auto OTP Extraction', icon: KeyRound },
-            { label: 'Sandboxed HTML View', icon: Lock },
-            { label: '100% Free Forever', icon: Zap },
+            { label: 'Zero Registration', icon: CheckCircle2 },
+            { label: '1-Click OTP Detection', icon: KeyRound },
+            { label: 'Sandboxed HTML Security', icon: Lock },
+            { label: 'Receive-Only Privacy', icon: ShieldCheck },
           ].map((item) => {
             const Icon = item.icon;
             return (
-              <div key={item.label} className="flex items-center justify-center gap-2 text-xs sm:text-sm font-semibold text-slate-700 dark:text-slate-300">
-                <Icon className="w-4 h-4 text-indigo-600 dark:text-indigo-400 shrink-0" />
+              <div
+                key={item.label}
+                className="flex items-center justify-center gap-2 text-xs sm:text-sm font-semibold text-slate-700 dark:text-slate-300"
+              >
+                <Icon className="w-4 h-4 text-emerald-500 shrink-0" />
                 <span>{item.label}</span>
               </div>
             );
@@ -98,19 +103,25 @@ export default function LandingSections({ onOpenApi, onOpenLegal }) {
         </div>
       </section>
 
-      {/* Features */}
+      {/* Bento Feature Grid */}
       <section id="features" className="py-16 sm:py-20">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="text-center max-w-2xl mx-auto mb-12">
-            <span className="text-xs font-bold uppercase tracking-widest text-indigo-600 dark:text-indigo-400">
-              Built for Speed & Privacy
-            </span>
-            <h2 className="mt-2 text-2xl sm:text-3xl font-extrabold text-slate-900 dark:text-white">
-              Everything you expect from a modern Temp Mail
-            </h2>
-            <p className="mt-3 text-sm sm:text-base text-slate-600 dark:text-slate-400">
-              No intrusive ads, no cluttered screens—just a fast, reliable inbox built for instant verification.
-            </p>
+          <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 mb-12">
+            <div className="max-w-2xl">
+              <span className="text-xs font-bold uppercase tracking-widest text-indigo-600 dark:text-indigo-400">
+                Platform Capabilities
+              </span>
+              <h2 className="mt-2 text-2xl sm:text-3xl font-extrabold text-slate-900 dark:text-white tracking-tight">
+                Engineered for privacy, speed, and verification
+              </h2>
+            </div>
+            <button
+              onClick={() => onNavigate('/security')}
+              className="inline-flex items-center gap-1.5 text-sm font-semibold text-indigo-600 dark:text-indigo-400 hover:underline self-start md:self-auto"
+            >
+              Read our Security Architecture
+              <ArrowRight className="w-4 h-4" />
+            </button>
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5 sm:gap-6">
@@ -119,7 +130,7 @@ export default function LandingSections({ onOpenApi, onOpenLegal }) {
               return (
                 <div
                   key={f.title}
-                  className="rounded-2xl border border-slate-200/90 dark:border-slate-800 bg-white dark:bg-slate-900 p-6 hover:border-indigo-500/40 dark:hover:border-indigo-500/40 transition-all shadow-sm hover:shadow-md"
+                  className="rounded-2xl border border-slate-200/90 dark:border-slate-800 bg-white dark:bg-slate-900 p-6 hover:border-indigo-500/40 transition-all shadow-sm hover:shadow-md"
                 >
                   <div className={`w-11 h-11 rounded-xl border flex items-center justify-center mb-4 ${f.color}`}>
                     <Icon className="w-5 h-5" />
@@ -138,7 +149,7 @@ export default function LandingSections({ onOpenApi, onOpenLegal }) {
         <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8">
           <div className="text-center max-w-xl mx-auto mb-12">
             <h2 className="text-2xl sm:text-3xl font-extrabold text-slate-900 dark:text-white">
-              Verify in 3 effortless steps
+              How Verify TempMail works
             </h2>
           </div>
 
@@ -146,23 +157,23 @@ export default function LandingSections({ onOpenApi, onOpenLegal }) {
             {[
               {
                 step: '01',
-                title: 'Copy Your Temp Address',
-                desc: 'An encrypted disposable email is ready the moment you open Verify TempMail—or customize your own alias.',
+                title: 'Copy Your Address',
+                desc: 'Use the instant address provisioned at the top or customize your own handle and domain.',
               },
               {
                 step: '02',
-                title: 'Sign Up Anywhere',
-                desc: 'Paste the address into registration forms, free trials, Wi-Fi portals, or newsletter gates.',
+                title: 'Verify Anywhere',
+                desc: 'Enter the address into websites, free trials, downloads, or QA test flows.',
               },
               {
                 step: '03',
-                title: 'Grab OTP & Burn Inbox',
-                desc: 'Copy your extracted verification code in 1 click, then burn your temporary address to leave zero footprint.',
+                title: 'Copy OTP & Burn',
+                desc: 'Grab your auto-extracted verification code in 1 click, then burn the inbox anytime.',
               },
             ].map((s) => (
               <div
                 key={s.step}
-                className="relative rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-6"
+                className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-6 shadow-sm"
               >
                 <span className="font-mono text-xs font-extrabold px-2.5 py-1 rounded-lg bg-indigo-600 text-white">
                   STEP {s.step}
@@ -214,31 +225,133 @@ export default function LandingSections({ onOpenApi, onOpenLegal }) {
           </div>
         </div>
       </section>
+    </>
+  );
+}
 
-      {/* Footer */}
-      <footer className="border-t border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950 py-10">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-col sm:flex-row items-center justify-between gap-4">
-          <div className="flex items-center gap-2.5">
-            <div className="w-7 h-7 rounded-lg bg-gradient-to-br from-indigo-600 to-cyan-500 flex items-center justify-center">
-              <ShieldCheck className="w-4 h-4 text-white" />
+export function SiteFooter({ onNavigate }) {
+  const year = new Date().getFullYear();
+
+  return (
+    <footer className="border-t border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950">
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12 sm:py-14">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-8 lg:gap-10">
+          {/* Brand Column */}
+          <div className="lg:col-span-5 space-y-4">
+            <button
+              onClick={() => onNavigate('/')}
+              className="flex items-center gap-2.5 text-left"
+            >
+              <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-indigo-600 via-blue-600 to-emerald-500 flex items-center justify-center shadow-md shadow-indigo-500/20">
+                <ShieldCheck className="w-5 h-5 text-white" />
+              </div>
+              <div>
+                <span className="font-extrabold text-lg text-slate-900 dark:text-white block leading-none">
+                  Verify <span className="text-indigo-600 dark:text-indigo-400">TempMail</span>
+                </span>
+                <span className="text-[11px] font-semibold text-slate-400 uppercase tracking-wider">
+                  Instant OTP & Disposable Inbox
+                </span>
+              </div>
+            </button>
+
+            <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400 max-w-sm leading-relaxed">
+              Privacy-first disposable email service with automatic OTP extraction, XSS-safe sandboxed email rendering, and zero user registration.
+            </p>
+
+            <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-emerald-500/10 border border-emerald-500/20 text-xs font-semibold text-emerald-700 dark:text-emerald-300">
+              <Globe className="w-3.5 h-3.5" />
+              <span>All MX & Edge Systems Operational</span>
             </div>
-            <span className="font-bold text-slate-900 dark:text-white">Verify TempMail</span>
-            <span className="text-xs text-slate-400">• Instant Disposable Email</span>
           </div>
 
-          <div className="flex flex-wrap items-center justify-center gap-5 text-xs sm:text-sm font-medium text-slate-500 dark:text-slate-400">
-            <button onClick={() => onOpenLegal('privacy')} className="hover:text-indigo-600 dark:hover:text-indigo-400">
-              Privacy Policy
-            </button>
-            <button onClick={() => onOpenLegal('terms')} className="hover:text-indigo-600 dark:hover:text-indigo-400">
-              Terms of Use
-            </button>
-            <button onClick={onOpenApi} className="hover:text-indigo-600 dark:hover:text-indigo-400">
-              Developer API & Custom Domain
-            </button>
+          {/* Product Links */}
+          <div className="lg:col-span-2 space-y-3">
+            <h3 className="text-xs font-bold uppercase tracking-wider text-slate-900 dark:text-white">
+              Product
+            </h3>
+            <ul className="space-y-2.5 text-xs sm:text-sm text-slate-600 dark:text-slate-400">
+              <li>
+                <button onClick={() => onNavigate('/')} className="hover:text-indigo-600 dark:hover:text-indigo-400">
+                  Live Temp Inbox
+                </button>
+              </li>
+              <li>
+                <button onClick={() => onNavigate('/about')} className="hover:text-indigo-600 dark:hover:text-indigo-400">
+                  About Us
+                </button>
+              </li>
+              <li>
+                <button onClick={() => onNavigate('/security')} className="hover:text-indigo-600 dark:hover:text-indigo-400">
+                  Security & Zero-Logs
+                </button>
+              </li>
+              <li>
+                <button onClick={() => onNavigate('/api-docs')} className="hover:text-indigo-600 dark:hover:text-indigo-400">
+                  Developer API
+                </button>
+              </li>
+            </ul>
+          </div>
+
+          {/* Legal & Compliance */}
+          <div className="lg:col-span-3 space-y-3">
+            <h3 className="text-xs font-bold uppercase tracking-wider text-slate-900 dark:text-white">
+              Trust & Legal
+            </h3>
+            <ul className="space-y-2.5 text-xs sm:text-sm text-slate-600 dark:text-slate-400">
+              <li>
+                <button onClick={() => onNavigate('/privacy')} className="hover:text-indigo-600 dark:hover:text-indigo-400">
+                  Privacy Policy
+                </button>
+              </li>
+              <li>
+                <button onClick={() => onNavigate('/terms')} className="hover:text-indigo-600 dark:hover:text-indigo-400">
+                  Terms of Service
+                </button>
+              </li>
+              <li>
+                <button onClick={() => onNavigate('/cookies')} className="hover:text-indigo-600 dark:hover:text-indigo-400">
+                  Cookie & Storage Policy
+                </button>
+              </li>
+              <li>
+                <button onClick={() => onNavigate('/abuse')} className="hover:text-indigo-600 dark:hover:text-indigo-400">
+                  Anti-Abuse & DMCA Policy
+                </button>
+              </li>
+            </ul>
+          </div>
+
+          {/* Support */}
+          <div className="lg:col-span-2 space-y-3">
+            <h3 className="text-xs font-bold uppercase tracking-wider text-slate-900 dark:text-white">
+              Support
+            </h3>
+            <ul className="space-y-2.5 text-xs sm:text-sm text-slate-600 dark:text-slate-400">
+              <li>
+                <button onClick={() => onNavigate('/contact')} className="hover:text-indigo-600 dark:hover:text-indigo-400">
+                  Contact & Support
+                </button>
+              </li>
+              <li>
+                <button onClick={() => onNavigate('/abuse')} className="hover:text-indigo-600 dark:hover:text-indigo-400">
+                  Report Abuse
+                </button>
+              </li>
+            </ul>
           </div>
         </div>
-      </footer>
-    </>
+
+        {/* Bottom Legal Bar */}
+        <div className="mt-10 pt-6 border-t border-slate-200/80 dark:border-slate-800/80 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-slate-500 dark:text-slate-400">
+          <p>© {year} Verify TempMail. All rights reserved.</p>
+          <p className="flex items-center gap-1.5">
+            <Lock className="w-3.5 h-3.5 text-emerald-500" />
+            <span>Receive-only disposable architecture • Zero tracking cookies</span>
+          </p>
+        </div>
+      </div>
+    </footer>
   );
 }
