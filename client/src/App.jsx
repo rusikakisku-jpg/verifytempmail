@@ -4,6 +4,7 @@ import EmailHeroCard from './components/EmailHeroCard';
 import InboxWorkspace from './components/InboxWorkspace';
 import { LandingContent, SiteFooter } from './components/LandingSections';
 import InfoPageView, { PAGE_META, normalizeAppPath } from './components/InfoPages';
+import { BlogIndexPage, BlogArticlePage, getBlogPost } from './components/BlogPages';
 import ToastContainer from './components/Toast';
 import {
   CustomAliasModal,
@@ -294,9 +295,18 @@ export default function App() {
     return () => clearInterval(timer);
   }, [autoRefresh, mailbox?.address, syncInbox]);
 
-  // Update browser tab title dynamically for active page or unread count
+  // Update browser tab title dynamically for active page, blog, or unread count
   const unreadCount = messages.filter((m) => !m.seen).length;
   useEffect(() => {
+    if (currentPath === '/blog') {
+      document.title = 'Blog & Guides — Verify TempMail';
+      return;
+    }
+    if (currentPath.startsWith('/blog/')) {
+      const post = getBlogPost(currentPath.replace('/blog/', ''));
+      document.title = post ? `${post.title} — Verify TempMail` : 'Blog — Verify TempMail';
+      return;
+    }
     const pageMeta = PAGE_META[currentPath];
     if (pageMeta) {
       document.title = `${pageMeta.title} — Verify TempMail`;
@@ -422,7 +432,11 @@ export default function App() {
       />
 
       <main className="flex-1">
-        {PAGE_META[currentPath] ? (
+        {currentPath === '/blog' ? (
+          <BlogIndexPage onNavigate={navigate} />
+        ) : currentPath.startsWith('/blog/') ? (
+          <BlogArticlePage slug={currentPath.replace('/blog/', '')} onNavigate={navigate} />
+        ) : PAGE_META[currentPath] ? (
           <InfoPageView path={currentPath} onNavigate={navigate} domains={domains} />
         ) : (
           <>

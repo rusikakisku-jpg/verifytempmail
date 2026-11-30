@@ -70,6 +70,9 @@ export const PAGE_META = {
 
 export function normalizeAppPath(pathname = '/') {
   const clean = String(pathname || '/').replace(/\/+$/, '') || '/';
+  if (clean === '/blog' || clean.startsWith('/blog/')) {
+    return clean;
+  }
   return PAGE_META[clean] ? clean : '/';
 }
 
@@ -129,8 +132,8 @@ export default function InfoPageView({ path, onNavigate, domains = [] }) {
   };
 
   return (
-    <section className="py-8 sm:py-12">
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+    <section className="py-10 sm:py-14">
+      <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8">
         {/* Breadcrumb Bar */}
         <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
           <a
@@ -148,45 +151,14 @@ export default function InfoPageView({ path, onNavigate, domains = [] }) {
               onClick={(e) => handleSpaLinkClick(e, '/', onNavigate)}
               className="hover:text-indigo-600 dark:hover:text-indigo-400"
             >
-              Verify TempMail
+              Home
             </a>{' '}
             / <span className="text-slate-900 dark:text-white font-semibold">{meta.title}</span>
           </div>
         </div>
 
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-8">
-          {/* Sidebar Navigation */}
-          <aside className="lg:col-span-3">
-            <div className="sticky top-24 rounded-2xl border border-slate-200/90 dark:border-slate-800 bg-white dark:bg-slate-900 p-3 shadow-sm">
-              <p className="px-3 py-2 text-[11px] font-bold uppercase tracking-wider text-slate-400">
-                Important Pages
-              </p>
-              <nav className="space-y-1">
-                {Object.entries(PAGE_META).map(([route, item]) => {
-                  const NavIcon = item.icon;
-                  const active = route === normalizedPath;
-                  return (
-                    <a
-                      key={route}
-                      href={route}
-                      onClick={(e) => handleSpaLinkClick(e, route, onNavigate)}
-                      className={`w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-left text-xs sm:text-sm font-semibold transition-colors ${
-                        active
-                          ? 'bg-indigo-600 text-white shadow-sm'
-                          : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
-                      }`}
-                    >
-                      <NavIcon className={`w-4 h-4 shrink-0 ${active ? 'text-white' : 'text-slate-400'}`} />
-                      <span className="truncate">{item.title}</span>
-                    </a>
-                  );
-                })}
-              </nav>
-            </div>
-          </aside>
-
-          {/* Main Page Content */}
-          <article className="lg:col-span-9 rounded-2xl sm:rounded-3xl border border-slate-200/90 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-soft overflow-hidden">
+        {/* Standalone Page Content */}
+        <article className="rounded-2xl sm:rounded-3xl border border-slate-200/90 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-soft overflow-hidden">
             {/* Hero Header */}
             <div className="px-6 sm:px-8 py-7 border-b border-slate-100 dark:border-slate-800 bg-gradient-to-br from-slate-50 via-white to-indigo-50/40 dark:from-slate-900 dark:via-slate-900 dark:to-indigo-950/20">
               <div className="w-11 h-11 rounded-2xl bg-indigo-600/10 border border-indigo-500/20 text-indigo-600 dark:text-indigo-400 flex items-center justify-center mb-4">
@@ -539,7 +511,6 @@ export default function InfoPageView({ path, onNavigate, domains = [] }) {
               )}
             </div>
           </article>
-        </div>
       </div>
     </section>
   );

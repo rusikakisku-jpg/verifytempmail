@@ -11,8 +11,10 @@ import {
   CheckCircle2,
   ArrowRight,
   Globe,
+  Calendar,
 } from 'lucide-react';
 import { handleSpaLinkClick } from './InfoPages';
+import { BLOG_POSTS } from './BlogPages';
 
 const FEATURES = [
   {
@@ -78,6 +80,7 @@ const FAQS = [
 
 export function LandingContent({ onNavigate }) {
   const [openFaq, setOpenFaq] = useState(0);
+  const latestPosts = BLOG_POSTS.slice(0, 3);
 
   return (
     <>
@@ -188,6 +191,74 @@ export function LandingContent({ onNavigate }) {
         </div>
       </section>
 
+      {/* Latest Blog Articles Preview */}
+      <section className="py-16 sm:py-20 border-b border-slate-200/80 dark:border-slate-800/80">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+          <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-10">
+            <div>
+              <span className="text-xs font-bold uppercase tracking-widest text-indigo-600 dark:text-indigo-400">
+                Resources & Blog
+              </span>
+              <h2 className="mt-2 text-2xl sm:text-3xl font-extrabold text-slate-900 dark:text-white tracking-tight">
+                Latest privacy & security guides
+              </h2>
+            </div>
+            <a
+              href="/blog"
+              onClick={(e) => handleSpaLinkClick(e, '/blog', onNavigate)}
+              className="inline-flex items-center gap-1.5 text-sm font-semibold text-indigo-600 dark:text-indigo-400 hover:underline self-start sm:self-auto"
+            >
+              View all articles
+              <ArrowRight className="w-4 h-4" />
+            </a>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+            {latestPosts.map((post) => (
+              <article
+                key={post.slug}
+                className="group rounded-2xl border border-slate-200/90 dark:border-slate-800 bg-white dark:bg-slate-900 p-6 flex flex-col justify-between hover:border-indigo-500/40 transition-all shadow-sm hover:shadow-md"
+              >
+                <div>
+                  <div className="flex items-center justify-between text-xs mb-3">
+                    <span className="px-2.5 py-0.5 rounded-md bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 font-bold">
+                      {post.category}
+                    </span>
+                    <span className="text-slate-400">{post.readTime}</span>
+                  </div>
+                  <h3 className="font-bold text-base text-slate-900 dark:text-white leading-snug group-hover:text-indigo-600 dark:group-hover:text-indigo-400 transition-colors">
+                    <a
+                      href={`/blog/${post.slug}`}
+                      onClick={(e) => handleSpaLinkClick(e, `/blog/${post.slug}`, onNavigate)}
+                    >
+                      {post.title}
+                    </a>
+                  </h3>
+                  <p className="mt-2 text-xs sm:text-sm text-slate-600 dark:text-slate-400 line-clamp-2">
+                    {post.excerpt}
+                  </p>
+                </div>
+
+                <div className="mt-5 pt-4 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between text-xs">
+                  <span className="text-slate-400 inline-flex items-center gap-1">
+                    <Calendar className="w-3.5 h-3.5" />
+                    {post.date}
+                  </span>
+                  <a
+                    href={`/blog/${post.slug}`}
+                    onClick={(e) => handleSpaLinkClick(e, `/blog/${post.slug}`, onNavigate)}
+                    className="font-bold text-indigo-600 dark:text-indigo-400 hover:underline inline-flex items-center gap-1"
+                  >
+                    Read
+                    <ArrowRight className="w-3.5 h-3.5" />
+                  </a>
+                </div>
+              </article>
+            ))}
+          </div>
+        </div>
+      </section>
+
       {/* FAQ */}
       <section id="faq" className="py-16 sm:py-20">
         <div className="max-w-3xl mx-auto px-4 sm:px-6 lg:px-8">
@@ -238,7 +309,7 @@ export function SiteFooter({ onNavigate }) {
     <footer className="border-t border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12 sm:py-14">
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-8 lg:gap-10">
-          {/* Brand Column */}
+          {/* Brand Summary */}
           <div className="lg:col-span-5 space-y-4">
             <a
               href="/"
@@ -259,7 +330,7 @@ export function SiteFooter({ onNavigate }) {
             </a>
 
             <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400 max-w-sm leading-relaxed">
-              Privacy-first disposable email service with automatic OTP extraction, XSS-safe sandboxed email rendering, and zero user registration.
+              Privacy-first disposable email service with automatic OTP extraction, sandboxed email rendering, and zero user registration.
             </p>
 
             <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-emerald-500/10 border border-emerald-500/20 text-xs font-semibold text-emerald-700 dark:text-emerald-300">
@@ -268,10 +339,10 @@ export function SiteFooter({ onNavigate }) {
             </div>
           </div>
 
-          {/* Product Links */}
+          {/* Platform */}
           <div className="lg:col-span-2 space-y-3">
             <h3 className="text-xs font-bold uppercase tracking-wider text-slate-900 dark:text-white">
-              Product
+              Platform
             </h3>
             <ul className="space-y-2.5 text-xs sm:text-sm text-slate-600 dark:text-slate-400">
               <li>
@@ -280,13 +351,13 @@ export function SiteFooter({ onNavigate }) {
                 </a>
               </li>
               <li>
-                <a href="/about" onClick={(e) => handleSpaLinkClick(e, '/about', onNavigate)} className="hover:text-indigo-600 dark:hover:text-indigo-400">
-                  About Us
+                <a href="/blog" onClick={(e) => handleSpaLinkClick(e, '/blog', onNavigate)} className="hover:text-indigo-600 dark:hover:text-indigo-400">
+                  Blog & Guides
                 </a>
               </li>
               <li>
                 <a href="/security" onClick={(e) => handleSpaLinkClick(e, '/security', onNavigate)} className="hover:text-indigo-600 dark:hover:text-indigo-400">
-                  Security & Zero-Logs
+                  Security
                 </a>
               </li>
               <li>
@@ -297,10 +368,34 @@ export function SiteFooter({ onNavigate }) {
             </ul>
           </div>
 
-          {/* Legal & Compliance */}
+          {/* Company */}
+          <div className="lg:col-span-2 space-y-3">
+            <h3 className="text-xs font-bold uppercase tracking-wider text-slate-900 dark:text-white">
+              Company
+            </h3>
+            <ul className="space-y-2.5 text-xs sm:text-sm text-slate-600 dark:text-slate-400">
+              <li>
+                <a href="/about" onClick={(e) => handleSpaLinkClick(e, '/about', onNavigate)} className="hover:text-indigo-600 dark:hover:text-indigo-400">
+                  About Us
+                </a>
+              </li>
+              <li>
+                <a href="/contact" onClick={(e) => handleSpaLinkClick(e, '/contact', onNavigate)} className="hover:text-indigo-600 dark:hover:text-indigo-400">
+                  Contact & Support
+                </a>
+              </li>
+              <li>
+                <a href="/abuse" onClick={(e) => handleSpaLinkClick(e, '/abuse', onNavigate)} className="hover:text-indigo-600 dark:hover:text-indigo-400">
+                  Report Abuse / DMCA
+                </a>
+              </li>
+            </ul>
+          </div>
+
+          {/* Legal */}
           <div className="lg:col-span-3 space-y-3">
             <h3 className="text-xs font-bold uppercase tracking-wider text-slate-900 dark:text-white">
-              Trust & Legal
+              Legal
             </h3>
             <ul className="space-y-2.5 text-xs sm:text-sm text-slate-600 dark:text-slate-400">
               <li>
@@ -315,38 +410,13 @@ export function SiteFooter({ onNavigate }) {
               </li>
               <li>
                 <a href="/cookies" onClick={(e) => handleSpaLinkClick(e, '/cookies', onNavigate)} className="hover:text-indigo-600 dark:hover:text-indigo-400">
-                  Cookie & Storage Policy
-                </a>
-              </li>
-              <li>
-                <a href="/abuse" onClick={(e) => handleSpaLinkClick(e, '/abuse', onNavigate)} className="hover:text-indigo-600 dark:hover:text-indigo-400">
-                  Anti-Abuse & DMCA Policy
-                </a>
-              </li>
-            </ul>
-          </div>
-
-          {/* Support */}
-          <div className="lg:col-span-2 space-y-3">
-            <h3 className="text-xs font-bold uppercase tracking-wider text-slate-900 dark:text-white">
-              Support
-            </h3>
-            <ul className="space-y-2.5 text-xs sm:text-sm text-slate-600 dark:text-slate-400">
-              <li>
-                <a href="/contact" onClick={(e) => handleSpaLinkClick(e, '/contact', onNavigate)} className="hover:text-indigo-600 dark:hover:text-indigo-400">
-                  Contact & Support
-                </a>
-              </li>
-              <li>
-                <a href="/abuse" onClick={(e) => handleSpaLinkClick(e, '/abuse', onNavigate)} className="hover:text-indigo-600 dark:hover:text-indigo-400">
-                  Report Abuse
+                  Cookie Policy
                 </a>
               </li>
             </ul>
           </div>
         </div>
 
-        {/* Bottom Legal Bar */}
         <div className="mt-10 pt-6 border-t border-slate-200/80 dark:border-slate-800/80 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-slate-500 dark:text-slate-400">
           <p>© {year} Verify TempMail. All rights reserved.</p>
           <p className="flex items-center gap-1.5">
