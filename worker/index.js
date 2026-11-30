@@ -747,6 +747,71 @@ app.post('/api/admin/mailbox/:address/simulate', async (c) => {
   return c.json({ message: created });
 });
 
+// SEO: robots.txt & sitemap.xml
+app.get('/robots.txt', (c) => {
+  const host = getReqHost(c);
+  if (host.startsWith('setup.')) {
+    return c.text('User-agent: *\nDisallow: /\n', 200, {
+      'Content-Type': 'text/plain; charset=utf-8',
+      'Cache-Control': 'public, max-age=3600',
+    });
+  }
+  const origin = new URL(c.req.url).origin;
+  const txt = [
+    'User-agent: *',
+    'Allow: /',
+    'Disallow: /api/',
+    'Disallow: /admin',
+    '',
+    `Sitemap: ${origin}/sitemap.xml`,
+    '',
+  ].join('\n');
+  return c.text(txt, 200, {
+    'Content-Type': 'text/plain; charset=utf-8',
+    'Cache-Control': 'public, max-age=3600',
+  });
+});
+
+app.get('/sitemap.xml', (c) => {
+  const host = getReqHost(c);
+  if (host.startsWith('setup.')) {
+    return c.text('Not found.', 404);
+  }
+  const origin = new URL(c.req.url).origin;
+  const lastmod = new Date().toISOString().split('T')[0];
+  const urls = [
+    { loc: '/', changefreq: 'daily', priority: '1.0' },
+    { loc: '/blog', changefreq: 'weekly', priority: '0.9' },
+    { loc: '/blog/how-temporary-email-protects-your-privacy', changefreq: 'monthly', priority: '0.8' },
+    { loc: '/blog/email-tracking-pixels-explained', changefreq: 'monthly', priority: '0.8' },
+    { loc: '/blog/instant-otp-verification-without-personal-email', changefreq: 'monthly', priority: '0.8' },
+    { loc: '/blog/automating-qa-signup-tests-with-temp-mail-api', changefreq: 'monthly', priority: '0.8' },
+    { loc: '/blog/disposable-email-vs-email-aliases', changefreq: 'monthly', priority: '0.8' },
+    { loc: '/about', changefreq: 'monthly', priority: '0.6' },
+    { loc: '/security', changefreq: 'monthly', priority: '0.7' },
+    { loc: '/privacy', changefreq: 'monthly', priority: '0.6' },
+    { loc: '/terms', changefreq: 'monthly', priority: '0.6' },
+    { loc: '/cookies', changefreq: 'monthly', priority: '0.5' },
+    { loc: '/abuse', changefreq: 'monthly', priority: '0.5' },
+    { loc: '/contact', changefreq: 'monthly', priority: '0.6' },
+  ];
+  const xml = [
+    '<?xml version="1.0" encoding="UTF-8"?>',
+    '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">',
+    ...urls.map(
+      (u) =>
+        `  <url><loc>${origin}${u.loc}</loc><lastmod>${lastmod}</lastmod><changefreq>${u.changefreq}</changefreq><priority>${u.priority}</priority></url>`
+    ),
+    '</urlset>',
+  ].join('\n');
+  return new Response(xml, {
+    headers: {
+      'Content-Type': 'application/xml; charset=utf-8',
+      'Cache-Control': 'public, max-age=3600',
+    },
+  });
+});
+
 // Fallback for non-API requests -> serve static SPA assets
 app.all('*', async (c) => {
   if (c.req.path.startsWith('/api/')) {

@@ -109,54 +109,54 @@ export default function InboxWorkspace({
             </div>
           </div>
 
-          {/* Split-Pane Layout */}
-          <div className="grid grid-cols-1 lg:grid-cols-12 min-h-[520px]">
-            {/* Left Pane: Message List */}
-            <div
-              className={`lg:col-span-5 border-b lg:border-b-0 lg:border-r border-slate-200/80 dark:border-slate-800 flex flex-col ${
-                showMobileDetail ? 'hidden lg:flex' : 'flex'
-              }`}
-            >
-              {loadingList && messages.length === 0 ? (
-                <div className="p-6 space-y-3">
-                  {[1, 2, 3].map((n) => (
-                    <div key={n} className="animate-pulse flex gap-3 p-3.5 rounded-xl bg-slate-100 dark:bg-slate-800/60">
-                      <div className="w-10 h-10 rounded-xl bg-slate-200 dark:bg-slate-700 shrink-0" />
-                      <div className="flex-1 space-y-2">
-                        <div className="h-3.5 bg-slate-200 dark:bg-slate-700 rounded w-1/2" />
-                        <div className="h-3 bg-slate-200 dark:bg-slate-700 rounded w-3/4" />
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              ) : messages.length === 0 ? (
-                <div className="flex-1 flex flex-col items-center justify-center text-center p-8 min-h-[420px]">
-                  <div className="relative mb-5">
-                    <div className="w-16 h-16 rounded-2xl bg-indigo-50 dark:bg-indigo-500/10 border border-indigo-200/70 dark:border-indigo-500/20 flex items-center justify-center text-indigo-600 dark:text-indigo-400">
-                      <MailOpen className="w-8 h-8" />
-                    </div>
-                    <span className="absolute -top-1 -right-1 flex h-4 w-4">
-                      <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75" />
-                      <span className="relative inline-flex rounded-full h-4 w-4 bg-emerald-500" />
-                    </span>
-                  </div>
-                  <h3 className="text-base font-bold text-slate-900 dark:text-white">
-                    Waiting for incoming emails
-                  </h3>
-                  <p className="mt-1.5 text-xs sm:text-sm text-slate-500 dark:text-slate-400 max-w-xs">
-                    Your inbox is empty. Any verification codes or emails sent to this address will appear here automatically.
-                  </p>
-                  <div className="mt-5">
-                    <button
-                      onClick={onManualRefresh}
-                      className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200 text-xs font-semibold transition-colors"
-                    >
-                      <RefreshCw className="w-3.5 h-3.5" />
-                      Refresh Inbox
-                    </button>
+          {/* Empty State / Loading vs Split-Pane Layout */}
+          {loadingList && messages.length === 0 ? (
+            <div className="p-6 sm:p-8 space-y-3 min-h-[380px]">
+              {[1, 2, 3].map((n) => (
+                <div key={n} className="animate-pulse flex gap-3 p-4 rounded-xl bg-slate-100 dark:bg-slate-800/60 max-w-xl mx-auto">
+                  <div className="w-10 h-10 rounded-xl bg-slate-200 dark:bg-slate-700 shrink-0" />
+                  <div className="flex-1 space-y-2">
+                    <div className="h-3.5 bg-slate-200 dark:bg-slate-700 rounded w-1/2" />
+                    <div className="h-3 bg-slate-200 dark:bg-slate-700 rounded w-3/4" />
                   </div>
                 </div>
-              ) : (
+              ))}
+            </div>
+          ) : messages.length === 0 ? (
+            <div className="flex flex-col items-center justify-center text-center p-8 sm:p-12 min-h-[400px]">
+              <div className="relative mb-5">
+                <div className="w-16 h-16 rounded-2xl bg-indigo-50 dark:bg-indigo-500/10 border border-indigo-200/70 dark:border-indigo-500/20 flex items-center justify-center text-indigo-600 dark:text-indigo-400">
+                  <MailOpen className="w-8 h-8" />
+                </div>
+                <span className="absolute -top-1 -right-1 flex h-4 w-4">
+                  <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75" />
+                  <span className="relative inline-flex rounded-full h-4 w-4 bg-emerald-500" />
+                </span>
+              </div>
+              <h3 className="text-base sm:text-lg font-bold text-slate-900 dark:text-white">
+                Waiting for incoming emails
+              </h3>
+              <p className="mt-1.5 text-xs sm:text-sm text-slate-500 dark:text-slate-400 max-w-sm">
+                Your inbox is empty. Any verification codes or emails sent to this address will appear here automatically.
+              </p>
+              <div className="mt-5">
+                <button
+                  onClick={onManualRefresh}
+                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200 text-xs sm:text-sm font-semibold transition-colors"
+                >
+                  <RefreshCw className="w-3.5 h-3.5" />
+                  Refresh Inbox
+                </button>
+              </div>
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 lg:grid-cols-12 min-h-[520px]">
+              {/* Left Pane: Message List */}
+              <div
+                className={`lg:col-span-5 border-b lg:border-b-0 lg:border-r border-slate-200/80 dark:border-slate-800 flex flex-col ${
+                  showMobileDetail ? 'hidden lg:flex' : 'flex'
+                }`}
+              >
                 <div className="divide-y divide-slate-100 dark:divide-slate-800/80 overflow-y-auto max-h-[640px]">
                   {messages.map((msg) => {
                     const active = msg.id === selectedId;
@@ -251,15 +251,14 @@ export default function InboxWorkspace({
                     );
                   })}
                 </div>
-              )}
-            </div>
+              </div>
 
-            {/* Right Pane: Email Reader */}
-            <div
-              className={`lg:col-span-7 flex flex-col bg-white dark:bg-slate-900 ${
-                showMobileDetail ? 'flex' : 'hidden lg:flex'
-              }`}
-            >
+              {/* Right Pane: Email Reader */}
+              <div
+                className={`lg:col-span-7 flex flex-col bg-white dark:bg-slate-900 ${
+                  showMobileDetail ? 'flex' : 'hidden lg:flex'
+                }`}
+              >
               {!selectedId ? (
                 <div className="flex-1 flex flex-col items-center justify-center text-center p-10 min-h-[420px] text-slate-400 dark:text-slate-500">
                   <div className="w-14 h-14 rounded-2xl bg-slate-100 dark:bg-slate-800/80 flex items-center justify-center mb-3">
@@ -423,8 +422,9 @@ export default function InboxWorkspace({
                   </div>
                 </div>
               ) : null}
+              </div>
             </div>
-          </div>
+          )}
         </div>
       </div>
     </section>
