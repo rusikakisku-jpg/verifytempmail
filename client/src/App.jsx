@@ -422,44 +422,71 @@ export default function App() {
           <InfoPageView path={currentPath} onNavigate={navigate} />
         ) : (
           <>
-            <EmailHeroCard
-              mailbox={mailbox}
-              loadingMailbox={loadingMailbox}
-              refreshing={refreshing}
-              countdown={countdown}
-              autoRefresh={autoRefresh}
-              unreadCount={unreadCount}
-              totalCount={messages.length}
-              onCopyAddress={(addr) => copyToClipboard(addr, 'Temporary email copied!')}
-              onRandomize={() => provisionNewMailbox({})}
-              onOpenCustom={() => setCustomModalOpen(true)}
-              onOpenQr={() => setQrModalOpen(true)}
-              onManualRefresh={() => syncInbox(true)}
-              onToggleAutoRefresh={() => setAutoRefresh((v) => !v)}
-              onSimulateEmail={handleSimulateEmail}
-              simulating={simulating}
-            />
+            <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 pt-6 pb-12">
+              <div className="flex items-start justify-center gap-6">
+                {/* Left Vertical Ad Slot */}
+                <aside
+                  id="ad-left-rail"
+                  aria-label="Left vertical ad space"
+                  className="hidden xl:flex flex-col items-center justify-center w-[160px] 2xl:w-[180px] shrink-0 sticky top-20 min-h-[600px] rounded-2xl border border-dashed border-slate-200/80 dark:border-slate-800/80 bg-white/40 dark:bg-slate-900/30 text-[11px] font-semibold uppercase tracking-widest text-slate-400 dark:text-slate-600 select-none"
+                >
+                  <span>Ad Space</span>
+                  <span className="text-[10px] font-mono mt-1 opacity-75">160 × 600</span>
+                </aside>
 
-            <InboxWorkspace
-              mailbox={mailbox}
-              messages={messages}
-              selectedId={selectedId}
-              selectedMessage={selectedMessage}
-              loadingList={loadingList}
-              loadingDetail={loadingDetail}
-              blockImages={blockImages}
-              onToggleBlockImages={handleToggleBlockImages}
-              onSelectMessage={(id) => handleSelectMessage(id)}
-              onBackToList={() => {
-                setSelectedId(null);
-                setSelectedMessage(null);
-              }}
-              onDeleteMessage={handleDeleteMessage}
-              onCopyText={copyToClipboard}
-              onExportSource={handleExportSource}
-              onSimulateEmail={handleSimulateEmail}
-              onManualRefresh={() => syncInbox(true)}
-            />
+                {/* Center TempMail Console & Inbox */}
+                <div className="flex-1 min-w-0 max-w-5xl space-y-5">
+                  <EmailHeroCard
+                    mailbox={mailbox}
+                    loadingMailbox={loadingMailbox}
+                    refreshing={refreshing}
+                    countdown={countdown}
+                    autoRefresh={autoRefresh}
+                    unreadCount={unreadCount}
+                    totalCount={messages.length}
+                    onCopyAddress={(addr) => copyToClipboard(addr, 'Temporary email copied!')}
+                    onRandomize={() => provisionNewMailbox({})}
+                    onOpenCustom={() => setCustomModalOpen(true)}
+                    onOpenQr={() => setQrModalOpen(true)}
+                    onManualRefresh={() => syncInbox(true)}
+                    onToggleAutoRefresh={() => setAutoRefresh((v) => !v)}
+                    onSimulateEmail={handleSimulateEmail}
+                    simulating={simulating}
+                  />
+
+                  <InboxWorkspace
+                    mailbox={mailbox}
+                    messages={messages}
+                    selectedId={selectedId}
+                    selectedMessage={selectedMessage}
+                    loadingList={loadingList}
+                    loadingDetail={loadingDetail}
+                    blockImages={blockImages}
+                    onToggleBlockImages={handleToggleBlockImages}
+                    onSelectMessage={(id) => handleSelectMessage(id)}
+                    onBackToList={() => {
+                      setSelectedId(null);
+                      setSelectedMessage(null);
+                    }}
+                    onDeleteMessage={handleDeleteMessage}
+                    onCopyText={copyToClipboard}
+                    onExportSource={handleExportSource}
+                    onSimulateEmail={handleSimulateEmail}
+                    onManualRefresh={() => syncInbox(true)}
+                  />
+                </div>
+
+                {/* Right Vertical Ad Slot */}
+                <aside
+                  id="ad-right-rail"
+                  aria-label="Right vertical ad space"
+                  className="hidden xl:flex flex-col items-center justify-center w-[160px] 2xl:w-[180px] shrink-0 sticky top-20 min-h-[600px] rounded-2xl border border-dashed border-slate-200/80 dark:border-slate-800/80 bg-white/40 dark:bg-slate-900/30 text-[11px] font-semibold uppercase tracking-widest text-slate-400 dark:text-slate-600 select-none"
+                >
+                  <span>Ad Space</span>
+                  <span className="text-[10px] font-mono mt-1 opacity-75">160 × 600</span>
+                </aside>
+              </div>
+            </div>
 
             <LandingContent onNavigate={navigate} />
           </>

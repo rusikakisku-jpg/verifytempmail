@@ -122,8 +122,8 @@ export default function InboxWorkspace({
   const unreadCount = messages.filter((m) => !m.seen).length;
 
   return (
-    <section id="inbox-section" className="pb-14">
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+    <section id="inbox-section">
+      <div className="w-full">
         <div className="rounded-2xl sm:rounded-3xl border border-slate-200/90 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-soft overflow-hidden">
           {/* Pro Client Toolbar */}
           <div className="px-4 sm:px-6 py-3.5 border-b border-slate-200/80 dark:border-slate-800 bg-slate-50/90 dark:bg-slate-900/70 flex flex-wrap items-center justify-between gap-3">
