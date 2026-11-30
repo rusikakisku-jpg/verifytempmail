@@ -336,6 +336,16 @@ export async function pruneExpired(db, env) {
   ]);
 }
 
+export async function mailboxExists(db, env, address) {
+  await ensureInitialized(db, env);
+  const key = address.toLowerCase().trim();
+  const row = await db
+    .prepare(`SELECT address FROM mailboxes WHERE address = ? AND expires_at >= ?`)
+    .bind(key, Date.now())
+    .first();
+  return Boolean(row);
+}
+
 export async function registerMailbox(db, env, address, { provider = 'local', source = 'user' } = {}) {
   const settings = await getSettings(db, env);
   const key = address.toLowerCase().trim();

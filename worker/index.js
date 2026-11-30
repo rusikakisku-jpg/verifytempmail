@@ -17,6 +17,7 @@ import {
   updateCustomDomain,
   deleteCustomDomain,
   registerMailbox,
+  mailboxExists,
   addMessage,
   listMessagesForAddress,
   getMessageById,
@@ -53,11 +54,17 @@ const FIRST_NAMES = [
 ];
 const TAGS = ['mail', 'box', 'sec', 'dev', 'cloud', 'id', 'fast', 'hub', 'net', 'inbox'];
 
+const ALNUM = 'abcdefghjkmnpqrstuvwxyz23456789';
+
 function generateRandomUsername() {
-  const first = FIRST_NAMES[Math.floor(Math.random() * FIRST_NAMES.length)];
-  const tag = TAGS[Math.floor(Math.random() * TAGS.length)];
-  const num = 100 + Math.floor(Math.random() * 9899);
-  return `${first}${tag}${num}`;
+  const bytes = new Uint8Array(7);
+  crypto.getRandomValues(bytes);
+  const first = FIRST_NAMES[bytes[0] % FIRST_NAMES.length];
+  let suffix = '';
+  for (let i = 1; i < bytes.length; i++) {
+    suffix += ALNUM[bytes[i] % ALNUM.length];
+  }
+  return `${first}${suffix}`;
 }
 
 function sanitizeUsername(input = '') {
@@ -229,8 +236,16 @@ app.post('/api/mailbox/create', async (c) => {
       if (!customActive.some((d) => d.domain === domain)) {
         return c.json({ error: 'Selected custom domain is not active.' }, 400);
       }
-      const username = requestedPrefix || generateRandomUsername();
-      const address = `${username}@${domain}`;
+      let username = requestedPrefix || generateRandomUsername();
+      let address = `${username}@${domain}`;
+      if (!requestedPrefix) {
+        for (let attempt = 0; attempt < 3; attempt++) {
+          const taken = await mailboxExists(c.env.DB, c.env, address);
+          if (!taken) break;
+          username = generateRandomUsername();
+          address = `${username}@${domain}`;
+        }
+      }
       await registerMailbox(c.env.DB, c.env, address, { provider: 'local', source: 'user' });
       return c.json({
         mailbox: {
