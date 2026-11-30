@@ -3,7 +3,6 @@ import {
   Copy,
   Check,
   RefreshCw,
-  SlidersHorizontal,
   QrCode,
   Trash2,
 } from 'lucide-react';
@@ -16,7 +15,6 @@ export default function EmailHeroCard({
   autoRefresh,
   onCopyAddress,
   onRandomize,
-  onOpenCustom,
   onOpenQr,
   onManualRefresh,
   onToggleAutoRefresh,
@@ -81,12 +79,12 @@ export default function EmailHeroCard({
                 )}
               </div>
 
-              <div className="grid grid-cols-2 sm:flex items-center gap-2 shrink-0">
+              <div className="flex items-center gap-2 shrink-0">
                 <button
                   type="button"
                   onClick={handleCopy}
                   disabled={loadingMailbox || !mailbox?.address}
-                  className="inline-flex items-center justify-center gap-1.5 px-4 py-3 rounded-xl bg-indigo-600 hover:bg-indigo-700 active:scale-[0.98] disabled:opacity-50 text-white font-semibold text-xs sm:text-sm shadow-sm transition-all"
+                  className="flex-1 sm:flex-initial inline-flex items-center justify-center gap-1.5 px-4 py-3 rounded-xl bg-indigo-600 hover:bg-indigo-700 active:scale-[0.98] disabled:opacity-50 text-white font-semibold text-xs sm:text-sm shadow-sm transition-all"
                 >
                   {copied ? <Check className="w-4 h-4" /> : <Copy className="w-4 h-4" />}
                   <span>{copied ? 'Copied' : 'Copy'}</span>
@@ -96,7 +94,7 @@ export default function EmailHeroCard({
                   type="button"
                   onClick={onManualRefresh}
                   disabled={refreshing || loadingMailbox}
-                  className="inline-flex items-center justify-center gap-1.5 px-3.5 py-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 font-semibold text-xs sm:text-sm transition-colors disabled:opacity-50"
+                  className="flex-1 sm:flex-initial inline-flex items-center justify-center gap-1.5 px-3.5 py-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 font-semibold text-xs sm:text-sm transition-colors disabled:opacity-50"
                   title="Refresh inbox"
                 >
                   <RefreshCw className={`w-4 h-4 ${refreshing ? 'animate-spin text-indigo-500' : ''}`} />
@@ -105,38 +103,25 @@ export default function EmailHeroCard({
 
                 <button
                   type="button"
-                  onClick={onOpenCustom}
+                  onClick={onRandomize}
                   disabled={loadingMailbox}
-                  className="inline-flex items-center justify-center gap-1.5 px-3.5 py-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 font-semibold text-xs sm:text-sm transition-colors disabled:opacity-50"
-                  title="Custom username & domain"
+                  className="flex-1 sm:flex-initial inline-flex items-center justify-center gap-1.5 px-3.5 py-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-rose-50 dark:hover:bg-rose-500/10 hover:text-rose-600 dark:hover:text-rose-400 hover:border-rose-200 dark:hover:border-rose-500/30 text-slate-700 dark:text-slate-200 font-semibold text-xs sm:text-sm transition-colors disabled:opacity-50"
+                  title="Delete & generate new address"
                 >
-                  <SlidersHorizontal className="w-4 h-4 text-indigo-500" />
-                  <span>Change</span>
+                  <Trash2 className="w-4 h-4" />
+                  <span>New</span>
                 </button>
 
-                <div className="flex items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={onRandomize}
-                    disabled={loadingMailbox}
-                    className="flex-1 sm:flex-initial inline-flex items-center justify-center gap-1.5 px-3.5 py-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-rose-50 dark:hover:bg-rose-500/10 hover:text-rose-600 dark:hover:text-rose-400 hover:border-rose-200 dark:hover:border-rose-500/30 text-slate-700 dark:text-slate-200 font-semibold text-xs sm:text-sm transition-colors disabled:opacity-50"
-                    title="Delete & generate new address"
-                  >
-                    <Trash2 className="w-4 h-4" />
-                    <span>New</span>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={onOpenQr}
-                    disabled={!mailbox?.address}
-                    className="p-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 transition-colors"
-                    title="Show QR Code"
-                    aria-label="Show QR Code"
-                  >
-                    <QrCode className="w-4 h-4" />
-                  </button>
-                </div>
+                <button
+                  type="button"
+                  onClick={onOpenQr}
+                  disabled={!mailbox?.address}
+                  className="p-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 transition-colors"
+                  title="Show QR Code"
+                  aria-label="Show QR Code"
+                >
+                  <QrCode className="w-4 h-4" />
+                </button>
               </div>
             </div>
           </div>

@@ -21,8 +21,8 @@ export const BLOG_POSTS = [
         body: 'Using a disposable address from Verify TempMail creates a clean firewall between one-time registrations and your personal inbox. You still receive confirmation links and verification codes in seconds, while keeping your real address completely private.',
       },
       {
-        heading: 'When to Burn Your Disposable Address',
-        body: 'After downloading a resource, testing a free trial, or completing a one-off sign-up, clicking Burn & Rotate immediately retires the session so follow-up marketing drips never reach you.',
+        heading: 'Retiring Your Temporary Address',
+        body: 'After downloading a resource, testing a free trial, or completing a one-off sign-up, clicking New immediately switches to a fresh address so follow-up marketing emails never reach you.',
       },
     ],
   },
@@ -40,8 +40,8 @@ export const BLOG_POSTS = [
         body: 'Many promotional and transactional emails embed an invisible 1×1 pixel image hosted on an external analytics server. The moment your email client loads remote images, your browser sends a request containing your IP address, user-agent, and timestamp.',
       },
       {
-        heading: 'How Verify TempMail Neutralizes Trackers',
-        body: 'Every email opened in Verify TempMail defaults to Trackers Blocked mode, stripping external image URLs until you explicitly choose to load them. All scripts, iframes, and event handlers are also removed before rendering inside a strict sandbox.',
+        heading: 'How Verify TempMail Protects Your Browser',
+        body: 'Every email opened in Verify TempMail is sanitized to strip scripts, iframes, and unsafe markup before rendering inside an isolated sandbox.',
       },
     ],
   },
