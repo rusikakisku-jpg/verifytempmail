@@ -218,18 +218,11 @@ export default function InboxWorkspace({
                   {!searchQuery && filterMode === 'all' && (
                     <div className="mt-5 flex flex-wrap justify-center gap-2">
                       <button
-                        onClick={onSimulateEmail}
-                        className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold shadow-sm transition-colors"
-                      >
-                        <Sparkles className="w-3.5 h-3.5" />
-                        Send Test OTP Mail
-                      </button>
-                      <button
                         onClick={onManualRefresh}
                         className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200 text-xs font-semibold transition-colors"
                       >
                         <RefreshCw className="w-3.5 h-3.5" />
-                        Refresh Now
+                        Refresh Inbox
                       </button>
                     </div>
                   )}
