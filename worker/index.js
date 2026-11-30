@@ -1,0 +1,792 @@
+import { Hono } from 'hono';
+import { cors } from 'hono/cors';
+import { getCookie, setCookie, deleteCookie } from 'hono/cookie';
+import PostalMime from 'postal-mime';
+import qrcode from 'qrcode-generator';
+
+import { randomHex, signAdminToken, verifyAdminToken } from './cryptoAuth.js';
+import {
+  getSettings,
+  updateSettings,
+  isMainDomainCheck,
+  verifyAdminCredentials,
+  updateAdminPassword,
+  listCustomDomains,
+  getActiveCustomDomains,
+  addCustomDomain,
+  updateCustomDomain,
+  deleteCustomDomain,
+  registerMailbox,
+  addMessage,
+  listMessagesForAddress,
+  getMessageById,
+  deleteMessageById,
+  getAttachmentById,
+  listAllMailboxes,
+  listRecentMessages,
+  purgeMailbox,
+  pruneExpired,
+  createSimulatedEmail,
+} from './d1Store.js';
+import {
+  getMailTmDomains,
+  createMailTmAccount,
+  refreshMailTmToken,
+  listMailTmMessages,
+  getMailTmMessage,
+  deleteMailTmMessage,
+  fetchMailTmSource,
+  fetchMailTmAttachment,
+} from './providers/mailtm.js';
+import {
+  getGuerrillaDomains,
+  GUERRILLA_DOMAINS,
+  createGuerrillaAccount,
+  listGuerrillaMessages,
+  getGuerrillaMessage,
+  deleteGuerrillaMessage,
+} from './providers/guerrilla.js';
+
+const FIRST_NAMES = [
+  'alex', 'maya', 'nova', 'ryan', 'aria', 'liam', 'zara', 'dev', 'kian', 'sara',
+  'leo', 'nina', 'omar', 'priya', 'rohan', 'elena', 'lucas', 'meera', 'arjun', 'chloe',
+];
+const TAGS = ['mail', 'box', 'sec', 'dev', 'cloud', 'id', 'fast', 'hub', 'net', 'inbox'];
+
+function generateRandomUsername() {
+  const first = FIRST_NAMES[Math.floor(Math.random() * FIRST_NAMES.length)];
+  const tag = TAGS[Math.floor(Math.random() * TAGS.length)];
+  const num = 100 + Math.floor(Math.random() * 9899);
+  return `${first}${tag}${num}`;
+}
+
+function sanitizeUsername(input = '') {
+  return String(input)
+    .toLowerCase()
+    .trim()
+    .replace(/[^a-z0-9._-]/g, '')
+    .replace(/^[._-]+|[._-]+$/g, '')
+    .slice(0, 32);
+}
+
+function getReqHost(c) {
+  try {
+    return new URL(c.req.url).hostname;
+  } catch {
+    return '';
+  }
+}
+
+function uint8ToBase64(bytes) {
+  const arr = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
+  let binary = '';
+  const chunk = 0x8000;
+  for (let i = 0; i < arr.length; i += chunk) {
+    binary += String.fromCharCode(...arr.subarray(i, i + chunk));
+  }
+  return btoa(binary);
+}
+
+function base64ToUint8(b64) {
+  const bin = atob(b64);
+  const bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+  return bytes;
+}
+
+const app = new Hono();
+app.use('/api/*', cors());
+
+// ------------------------------------------------------------------
+// Public API Routes
+// ------------------------------------------------------------------
+
+app.get('/api/health', async (c) => {
+  const settings = await getSettings(c.env.DB, c.env);
+  const customActive = await getActiveCustomDomains(c.env.DB, c.env, getReqHost(c));
+  let mailtmOk = false;
+  if (settings.enableMailtmPool) {
+    try {
+      const doms = await getMailTmDomains();
+      mailtmOk = doms.length > 0;
+    } catch {
+      mailtmOk = false;
+    }
+  }
+
+  return c.json({
+    ok: true,
+    service: 'Verify TempMail (Cloudflare Workers)',
+    version: '2.0.0-cf',
+    providers: {
+      mailtm: mailtmOk,
+      guerrilla: settings.enableGuerrillaPool,
+      emailRoutingCustom: true,
+      customDomainsCount: customActive.length,
+    },
+  });
+});
+
+app.get('/api/domains', async (c) => {
+  const host = getReqHost(c);
+  const settings = await getSettings(c.env.DB, c.env);
+  const domains = [];
+
+  const customActive = await getActiveCustomDomains(c.env.DB, c.env, host);
+  for (const d of customActive) {
+    domains.push({
+      domain: d.domain,
+      provider: 'local',
+      label: d.label || 'Custom Mail Domain (Email Routing)',
+      isDefault: d.isDefault,
+    });
+  }
+
+  if (settings.enableMailtmPool) {
+    try {
+      const mailtm = await getMailTmDomains();
+      for (const d of mailtm) {
+        if (!isMainDomainCheck(d.domain, settings.mainDomain, host)) {
+          domains.push(d);
+        }
+      }
+    } catch {}
+  }
+
+  if (settings.enableGuerrillaPool) {
+    for (const d of getGuerrillaDomains()) {
+      if (!isMainDomainCheck(d.domain, settings.mainDomain, host)) {
+        domains.push(d);
+      }
+    }
+  }
+
+  return c.json({ domains });
+});
+
+app.post('/api/mailbox/create', async (c) => {
+  try {
+    const body = await c.req.json().catch(() => ({}));
+    const host = getReqHost(c);
+    const settings = await getSettings(c.env.DB, c.env);
+
+    const requestedPrefix = sanitizeUsername(body.username || '');
+    const requestedDomain = String(body.domain || '').toLowerCase().trim();
+    let provider = String(body.provider || '').toLowerCase().trim();
+    let domain = requestedDomain;
+
+    if (domain && isMainDomainCheck(domain, settings.mainDomain, host)) {
+      return c.json(
+        { error: 'The main website domain is reserved for the UI only and cannot receive temporary emails.' },
+        403
+      );
+    }
+
+    const customActive = await getActiveCustomDomains(c.env.DB, c.env, host);
+    let mailtmDomains = [];
+    if (settings.enableMailtmPool) {
+      try {
+        mailtmDomains = (await getMailTmDomains()).filter(
+          (d) => !isMainDomainCheck(d.domain, settings.mainDomain, host)
+        );
+      } catch {}
+    }
+
+    if (!domain) {
+      if (provider === 'local' && customActive.length > 0) {
+        domain = customActive[0].domain;
+      } else if (provider === 'guerrilla' && settings.enableGuerrillaPool) {
+        domain = GUERRILLA_DOMAINS[0];
+      } else if (!provider && customActive.some((d) => d.isDefault)) {
+        const def = customActive.find((d) => d.isDefault) || customActive[0];
+        provider = 'local';
+        domain = def.domain;
+      } else if (settings.enableMailtmPool && mailtmDomains.length > 0 && provider !== 'local') {
+        provider = 'mailtm';
+        domain = mailtmDomains[0].domain;
+      } else if (settings.enableGuerrillaPool) {
+        provider = 'guerrilla';
+        domain = GUERRILLA_DOMAINS[0];
+      } else if (customActive.length > 0) {
+        provider = 'local';
+        domain = customActive[0].domain;
+      } else {
+        return c.json({ error: 'No active temporary email domains are enabled right now.' }, 503);
+      }
+    } else if (!provider) {
+      if (customActive.some((d) => d.domain === domain)) {
+        provider = 'local';
+      } else if (settings.enableMailtmPool && mailtmDomains.some((d) => d.domain === domain)) {
+        provider = 'mailtm';
+      } else if (settings.enableGuerrillaPool && GUERRILLA_DOMAINS.includes(domain)) {
+        provider = 'guerrilla';
+      } else {
+        return c.json({ error: `Domain "${domain}" is not active or available.` }, 400);
+      }
+    }
+
+    if (provider === 'local') {
+      if (!customActive.some((d) => d.domain === domain)) {
+        return c.json({ error: 'Selected custom domain is not active.' }, 400);
+      }
+      const username = requestedPrefix || generateRandomUsername();
+      const address = `${username}@${domain}`;
+      await registerMailbox(c.env.DB, c.env, address, { provider: 'local', source: 'user' });
+      return c.json({
+        mailbox: {
+          provider: 'local',
+          address,
+          token: randomHex(16),
+          createdAt: new Date().toISOString(),
+        },
+      });
+    }
+
+    if (provider === 'mailtm') {
+      const password = randomHex(12);
+      const maxAttempts = requestedPrefix ? 1 : 3;
+      for (let attempt = 0; attempt < maxAttempts; attempt++) {
+        const username = requestedPrefix || generateRandomUsername();
+        const address = `${username}@${domain}`;
+        try {
+          const mailbox = await createMailTmAccount(address, password);
+          return c.json({ mailbox });
+        } catch (err) {
+          if (requestedPrefix && (err.status === 422 || err.status === 409)) {
+            return c.json(
+              { error: `The address "${address}" is already taken. Choose a different alias or click Randomize.` },
+              409
+            );
+          }
+          if (attempt === maxAttempts - 1) {
+            if (!requestedPrefix && !requestedDomain && settings.enableGuerrillaPool) {
+              const fallback = await createGuerrillaAccount(generateRandomUsername(), GUERRILLA_DOMAINS[0]);
+              return c.json({ mailbox: fallback });
+            }
+            throw err;
+          }
+        }
+      }
+    }
+
+    const username = requestedPrefix || generateRandomUsername();
+    const mailbox = await createGuerrillaAccount(username, domain);
+    return c.json({ mailbox });
+  } catch (err) {
+    return c.json({ error: err.message || 'Unable to provision mailbox right now.' }, 502);
+  }
+});
+
+app.post('/api/mailbox/messages', async (c) => {
+  try {
+    const { provider, address, token, password } = await c.req.json().catch(() => ({}));
+    if (!address) return c.json({ error: 'Mailbox address is required.' }, 400);
+
+    let activeToken = token;
+    let upstreamMessages = [];
+
+    if (provider === 'mailtm' && activeToken) {
+      try {
+        upstreamMessages = await listMailTmMessages(activeToken);
+      } catch (err) {
+        if (err.status === 401 && password) {
+          activeToken = await refreshMailTmToken(address, password);
+          upstreamMessages = await listMailTmMessages(activeToken);
+        } else if (err.status !== 429) {
+          throw err;
+        }
+      }
+    } else if (provider === 'guerrilla' && activeToken) {
+      upstreamMessages = await listGuerrillaMessages(activeToken);
+    }
+
+    const localMessages = await listMessagesForAddress(c.env.DB, c.env, address);
+    const merged = [...localMessages, ...upstreamMessages].sort(
+      (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
+    );
+
+    return c.json({
+      messages: merged,
+      refreshedToken: activeToken !== token ? activeToken : undefined,
+      checkedAt: new Date().toISOString(),
+    });
+  } catch (err) {
+    return c.json({ error: err.message || 'Failed to sync inbox.' }, 502);
+  }
+});
+
+app.post('/api/mailbox/message', async (c) => {
+  try {
+    const { provider, address, token, password, messageId, blockImages = false } = await c.req
+      .json()
+      .catch(() => ({}));
+    if (!messageId || !address) {
+      return c.json({ error: 'address and messageId are required.' }, 400);
+    }
+
+    if (String(messageId).startsWith('local_')) {
+      const localMsg = await getMessageById(c.env.DB, c.env, address, messageId, { blockImages });
+      if (!localMsg) return c.json({ error: 'Message not found or expired.' }, 404);
+      return c.json({ message: localMsg });
+    }
+
+    if (provider === 'mailtm') {
+      let activeToken = token;
+      try {
+        const msg = await getMailTmMessage(activeToken, messageId, { blockImages });
+        return c.json({ message: msg });
+      } catch (err) {
+        if (err.status === 401 && password) {
+          activeToken = await refreshMailTmToken(address, password);
+          const msg = await getMailTmMessage(activeToken, messageId, { blockImages });
+          return c.json({ message: msg, refreshedToken: activeToken });
+        }
+        throw err;
+      }
+    }
+
+    if (provider === 'guerrilla') {
+      const msg = await getGuerrillaMessage(token, messageId, { blockImages });
+      return c.json({ message: msg });
+    }
+
+    return c.json({ error: 'Unsupported mailbox provider.' }, 400);
+  } catch (err) {
+    return c.json({ error: err.message || 'Could not load message.' }, 502);
+  }
+});
+
+app.post('/api/mailbox/delete-message', async (c) => {
+  try {
+    const { provider, address, token, messageId } = await c.req.json().catch(() => ({}));
+    if (!messageId || !address) {
+      return c.json({ error: 'address and messageId are required.' }, 400);
+    }
+
+    if (String(messageId).startsWith('local_')) {
+      await deleteMessageById(c.env.DB, c.env, address, messageId);
+      return c.json({ deleted: true });
+    }
+
+    if (provider === 'mailtm') {
+      await deleteMailTmMessage(token, messageId);
+      return c.json({ deleted: true });
+    }
+
+    if (provider === 'guerrilla') {
+      await deleteGuerrillaMessage(token, messageId);
+      return c.json({ deleted: true });
+    }
+
+    return c.json({ deleted: true });
+  } catch (err) {
+    return c.json({ error: err.message || 'Failed to delete message.' }, 502);
+  }
+});
+
+app.post('/api/mailbox/simulate', async (c) => {
+  const { address } = await c.req.json().catch(() => ({}));
+  if (!address || !String(address).includes('@')) {
+    return c.json({ error: 'Valid email address is required.' }, 400);
+  }
+  const settings = await getSettings(c.env.DB, c.env);
+  const domain = String(address).split('@')[1] || '';
+  if (isMainDomainCheck(domain, settings.mainDomain, getReqHost(c))) {
+    return c.json({ error: 'Main UI domain cannot receive temporary email.' }, 403);
+  }
+  const created = await createSimulatedEmail(c.env.DB, c.env, address);
+  return c.json({ message: created });
+});
+
+app.post('/api/mailbox/source', async (c) => {
+  try {
+    const { provider, address, token, messageId } = await c.req.json().catch(() => ({}));
+    if (!messageId || !address) {
+      return c.json({ error: 'address and messageId are required.' }, 400);
+    }
+    if (String(messageId).startsWith('local_')) {
+      const msg = await getMessageById(c.env.DB, c.env, address, messageId);
+      if (!msg) return c.json({ error: 'Message not found.' }, 404);
+      return c.json({ rawSource: msg.rawSource });
+    }
+    if (provider === 'mailtm' && token) {
+      const rawSource = await fetchMailTmSource(token, messageId);
+      return c.json({ rawSource });
+    }
+    return c.json({ error: 'Raw source is unavailable for this provider.' }, 400);
+  } catch (err) {
+    return c.json({ error: err.message || 'Failed to fetch raw source.' }, 502);
+  }
+});
+
+app.post('/api/mailbox/attachment', async (c) => {
+  try {
+    const { provider, token, downloadUrl, filename } = await c.req.json().catch(() => ({}));
+    if (String(downloadUrl || '').startsWith('/local-attachment/')) {
+      const attId = downloadUrl.replace('/local-attachment/', '');
+      const att = await getAttachmentById(c.env.DB, c.env, attId);
+      if (!att) return c.json({ error: 'Attachment not found.' }, 404);
+      const bytes = base64ToUint8(att.content_base64);
+      const safeName = (att.filename || filename || 'attachment').replace(/["\r\n]/g, '');
+      return new Response(bytes, {
+        headers: {
+          'Content-Type': att.content_type || 'application/octet-stream',
+          'Content-Disposition': `attachment; filename="${safeName}"`,
+        },
+      });
+    }
+
+    if (provider !== 'mailtm' || !token || !downloadUrl) {
+      return c.json({ error: 'Invalid attachment request.' }, 400);
+    }
+    const upstream = await fetchMailTmAttachment(token, downloadUrl);
+    const safeName = (filename || 'attachment').replace(/["\r\n]/g, '');
+    return new Response(upstream.body, {
+      headers: {
+        'Content-Type': upstream.headers.get('content-type') || 'application/octet-stream',
+        'Content-Disposition': `attachment; filename="${safeName}"`,
+      },
+    });
+  } catch (err) {
+    return c.json({ error: err.message || 'Failed to download attachment.' }, 502);
+  }
+});
+
+app.get('/api/qr', (c) => {
+  const text = String(c.req.query('text') || '').trim();
+  if (!text || text.length > 256) {
+    return c.json({ error: 'Invalid QR text.' }, 400);
+  }
+  const qr = qrcode(0, 'M');
+  qr.addData(text);
+  qr.make();
+  const svg = qr.createSvgTag({ cellSize: 5, margin: 2, scalable: true });
+  return new Response(svg, {
+    headers: {
+      'Content-Type': 'image/svg+xml',
+      'Cache-Control': 'public, max-age=3600',
+    },
+  });
+});
+
+// ------------------------------------------------------------------
+// Admin API Routes
+// ------------------------------------------------------------------
+
+function extractAdminToken(c) {
+  const auth = c.req.header('authorization') || '';
+  if (auth.startsWith('Bearer ')) return auth.slice(7).trim();
+  return getCookie(c, 'vtm_admin') || '';
+}
+
+async function requireAdmin(c, next) {
+  const settings = await getSettings(c.env.DB, c.env);
+  const token = extractAdminToken(c);
+  const valid = await verifyAdminToken(token, settings.jwtSecret);
+  if (!valid) {
+    return c.json({ error: 'Admin authentication required.' }, 401);
+  }
+  await next();
+}
+
+app.post('/api/admin/login', async (c) => {
+  const { password } = await c.req.json().catch(() => ({}));
+  const check = await verifyAdminCredentials(c.env.DB, c.env, password);
+  if (!check.ok) {
+    return c.json({ error: 'Invalid admin password.' }, 401);
+  }
+  const token = await signAdminToken(check.jwtSecret, 24);
+  setCookie(c, 'vtm_admin', token, {
+    httpOnly: true,
+    sameSite: 'Lax',
+    path: '/',
+    maxAge: 24 * 60 * 60,
+  });
+  return c.json({ ok: true, token });
+});
+
+app.post('/api/admin/logout', (c) => {
+  deleteCookie(c, 'vtm_admin', { path: '/' });
+  return c.json({ ok: true });
+});
+
+app.get('/api/admin/session', async (c) => {
+  const settings = await getSettings(c.env.DB, c.env);
+  const authenticated = await verifyAdminToken(extractAdminToken(c), settings.jwtSecret);
+  return c.json({ authenticated });
+});
+
+app.use('/api/admin/*', async (c, next) => {
+  if (['/api/admin/login', '/api/admin/logout', '/api/admin/session'].includes(c.req.path)) {
+    return next();
+  }
+  return requireAdmin(c, next);
+});
+
+app.post('/api/admin/change-password', async (c) => {
+  try {
+    const { currentPassword, newPassword } = await c.req.json().catch(() => ({}));
+    const newSecret = await updateAdminPassword(c.env.DB, c.env, currentPassword, newPassword);
+    const token = await signAdminToken(newSecret, 24);
+    setCookie(c, 'vtm_admin', token, {
+      httpOnly: true,
+      sameSite: 'Lax',
+      path: '/',
+      maxAge: 24 * 60 * 60,
+    });
+    return c.json({ ok: true, token });
+  } catch (err) {
+    return c.json({ error: err.message }, 400);
+  }
+});
+
+app.get('/api/admin/overview', async (c) => {
+  const settings = await getSettings(c.env.DB, c.env);
+  let mailtmDomains = [];
+  try {
+    mailtmDomains = await getMailTmDomains();
+  } catch {}
+
+  const [customDomains, mailboxes, recentMessages] = await Promise.all([
+    listCustomDomains(c.env.DB, c.env),
+    listAllMailboxes(c.env.DB, c.env),
+    listRecentMessages(c.env.DB, c.env, 50),
+  ]);
+
+  return c.json({
+    settings: {
+      mainDomain: settings.mainDomain,
+      enableMailtmPool: settings.enableMailtmPool,
+      enableGuerrillaPool: settings.enableGuerrillaPool,
+      ttlMinutes: settings.ttlMinutes,
+    },
+    smtp: { listening: true, port: 'CF Email Routing' },
+    customDomains,
+    cloudPools: {
+      mailtm: mailtmDomains.map((d) => d.domain),
+      guerrilla: GUERRILLA_DOMAINS,
+    },
+    mailboxes,
+    recentMessages,
+    detectedHost: getReqHost(c),
+  });
+});
+
+app.patch('/api/admin/settings', async (c) => {
+  try {
+    const body = await c.req.json().catch(() => ({}));
+    const updated = await updateSettings(c.env.DB, c.env, body);
+    return c.json({
+      settings: {
+        mainDomain: updated.mainDomain,
+        enableMailtmPool: updated.enableMailtmPool,
+        enableGuerrillaPool: updated.enableGuerrillaPool,
+        ttlMinutes: updated.ttlMinutes,
+      },
+    });
+  } catch (err) {
+    return c.json({ error: err.message }, 400);
+  }
+});
+
+app.post('/api/admin/domains', async (c) => {
+  try {
+    const body = await c.req.json().catch(() => ({}));
+    const created = await addCustomDomain(c.env.DB, c.env, body, getReqHost(c));
+    const domains = await listCustomDomains(c.env.DB, c.env);
+    return c.json({ domain: created, domains });
+  } catch (err) {
+    return c.json({ error: err.message }, 400);
+  }
+});
+
+app.patch('/api/admin/domains/:id', async (c) => {
+  try {
+    const body = await c.req.json().catch(() => ({}));
+    const updated = await updateCustomDomain(c.env.DB, c.env, c.req.param('id'), body);
+    const domains = await listCustomDomains(c.env.DB, c.env);
+    return c.json({ domain: updated, domains });
+  } catch (err) {
+    return c.json({ error: err.message }, 400);
+  }
+});
+
+app.delete('/api/admin/domains/:id', async (c) => {
+  try {
+    const removed = await deleteCustomDomain(c.env.DB, c.env, c.req.param('id'));
+    const domains = await listCustomDomains(c.env.DB, c.env);
+    return c.json({ removed, domains });
+  } catch (err) {
+    return c.json({ error: err.message }, 404);
+  }
+});
+
+app.post('/api/admin/domains/:id/verify-dns', async (c) => {
+  const domains = await listCustomDomains(c.env.DB, c.env);
+  const target = domains.find((d) => d.id === c.req.param('id'));
+  if (!target) return c.json({ error: 'Domain not found.' }, 404);
+
+  const queryDoh = async (type) => {
+    const res = await fetch(
+      `https://cloudflare-dns.com/dns-query?name=${encodeURIComponent(target.domain)}&type=${type}`,
+      { headers: { Accept: 'application/dns-json' } }
+    );
+    const data = await res.json().catch(() => ({}));
+    return Array.isArray(data.Answer) ? data.Answer : [];
+  };
+
+  const [mxAns, aAns] = await Promise.all([queryDoh('MX'), queryDoh('A')]);
+  return c.json({
+    domain: target.domain,
+    mx: mxAns.map((a) => {
+      const parts = String(a.data || '').split(' ');
+      return { priority: Number(parts[0] || 0), exchange: (parts[1] || a.data || '').replace(/\.$/, '') };
+    }),
+    a: aAns.map((a) => a.data),
+  });
+});
+
+app.post('/api/admin/mailbox/generate', async (c) => {
+  try {
+    const body = await c.req.json().catch(() => ({}));
+    const host = getReqHost(c);
+    const settings = await getSettings(c.env.DB, c.env);
+
+    const rawUser = sanitizeUsername(body.username || '');
+    const username = rawUser || `adm${1000 + Math.floor(Math.random() * 89999)}`;
+    const domain = String(body.domain || '').toLowerCase().trim();
+    const provider = String(body.provider || '').toLowerCase().trim();
+
+    if (!domain) return c.json({ error: 'Please select a domain.' }, 400);
+    if (isMainDomainCheck(domain, settings.mainDomain, host)) {
+      return c.json({ error: 'Main UI domain cannot be used for temp mail.' }, 403);
+    }
+
+    if (provider === 'mailtm') {
+      const mb = await createMailTmAccount(`${username}@${domain}`, randomHex(12));
+      return c.json({ mailbox: mb });
+    }
+    if (provider === 'guerrilla') {
+      const mb = await createGuerrillaAccount(username, domain);
+      return c.json({ mailbox: mb });
+    }
+
+    const address = `${username}@${domain}`;
+    await registerMailbox(c.env.DB, c.env, address, { provider: 'local', source: 'admin' });
+    return c.json({
+      mailbox: {
+        provider: 'local',
+        address,
+        token: randomHex(16),
+        createdAt: new Date().toISOString(),
+      },
+    });
+  } catch (err) {
+    return c.json({ error: err.message || 'Failed to generate mailbox.' }, 400);
+  }
+});
+
+app.get('/api/admin/mailbox/:address/messages', async (c) => {
+  const address = decodeURIComponent(c.req.param('address'));
+  const messages = await listMessagesForAddress(c.env.DB, c.env, address);
+  return c.json({ messages });
+});
+
+app.get('/api/admin/mailbox/:address/messages/:id', async (c) => {
+  const address = decodeURIComponent(c.req.param('address'));
+  const msg = await getMessageById(c.env.DB, c.env, address, c.req.param('id'), { blockImages: false });
+  if (!msg) return c.json({ error: 'Message not found.' }, 404);
+  return c.json({ message: msg });
+});
+
+app.delete('/api/admin/mailbox/:address/messages/:id', async (c) => {
+  const address = decodeURIComponent(c.req.param('address'));
+  await deleteMessageById(c.env.DB, c.env, address, c.req.param('id'));
+  return c.json({ deleted: true });
+});
+
+app.delete('/api/admin/mailbox/:address', async (c) => {
+  const address = decodeURIComponent(c.req.param('address'));
+  await purgeMailbox(c.env.DB, c.env, address);
+  return c.json({ deleted: true });
+});
+
+app.post('/api/admin/mailbox/:address/simulate', async (c) => {
+  const address = decodeURIComponent(c.req.param('address'));
+  const settings = await getSettings(c.env.DB, c.env);
+  const domain = address.split('@')[1] || '';
+  if (isMainDomainCheck(domain, settings.mainDomain, getReqHost(c))) {
+    return c.json({ error: 'Main UI domain cannot receive temp mail.' }, 403);
+  }
+  const created = await createSimulatedEmail(c.env.DB, c.env, address);
+  return c.json({ message: created });
+});
+
+// Fallback for non-API requests -> serve static SPA assets
+app.all('*', async (c) => {
+  if (c.req.path.startsWith('/api/')) {
+    return c.json({ error: 'API endpoint not found.' }, 404);
+  }
+  if (c.env.ASSETS) {
+    const assetRes = await c.env.ASSETS.fetch(c.req.raw);
+    if (assetRes.status !== 404) return assetRes;
+    const spaUrl = new URL(c.req.url);
+    spaUrl.pathname = '/index.html';
+    return c.env.ASSETS.fetch(new Request(spaUrl.toString(), c.req.raw));
+  }
+  return c.text('Verify TempMail Worker is running.', 200);
+});
+
+export default {
+  async fetch(request, env, ctx) {
+    return app.fetch(request, env, ctx);
+  },
+
+  // Cloudflare Email Routing Inbound Handler
+  async email(message, env, ctx) {
+    const recipient = String(message.to || '').toLowerCase().trim();
+    const domain = recipient.split('@')[1] || '';
+
+    const settings = await getSettings(env.DB, env);
+    if (!domain || isMainDomainCheck(domain, settings.mainDomain)) {
+      message.setReject('Main website domain does not accept temporary email.');
+      return;
+    }
+
+    const activeDomains = await getActiveCustomDomains(env.DB, env);
+    if (!activeDomains.some((d) => d.domain === domain)) {
+      message.setReject(`Domain ${domain} is not configured as an active temp mail domain.`);
+      return;
+    }
+
+    const rawBuf = await new Response(message.raw).arrayBuffer();
+    const rawText = new TextDecoder().decode(rawBuf);
+    const parsed = await PostalMime.parse(rawBuf);
+
+    const attachments = (parsed.attachments || []).map((att) => ({
+      filename: att.filename || 'attachment',
+      contentType: att.mimeType || 'application/octet-stream',
+      size: att.content ? att.content.byteLength : 0,
+      contentBase64: att.content ? uint8ToBase64(att.content) : '',
+    }));
+
+    await addMessage(env.DB, env, recipient, {
+      provider: 'local',
+      source: 'cf-email-routing',
+      from: {
+        name: parsed.from?.name || '',
+        address: parsed.from?.address || message.from || 'unknown@sender',
+      },
+      subject: parsed.subject || '(No Subject)',
+      text: parsed.text || '',
+      html: parsed.html || '',
+      rawSource: rawText,
+      attachments,
+    });
+  },
+
+  // Hourly cleanup of expired D1 records
+  async scheduled(event, env, ctx) {
+    ctx.waitUntil(pruneExpired(env.DB, env));
+  },
+};

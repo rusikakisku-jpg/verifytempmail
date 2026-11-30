@@ -1,0 +1,636 @@
+import { hashPassword, verifyPasswordHash, randomHex } from './cryptoAuth.js';
+import { extractVerificationArtifacts, sanitizeEmailHtml } from './otpExtractor.js';
+
+const DOMAIN_REGEX = /^(?=.{4,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/;
+
+let schemaInitialized = false;
+
+export function normalizeDomain(input = '') {
+  return String(input)
+    .toLowerCase()
+    .trim()
+    .replace(/^https?:\/\//, '')
+    .replace(/^@/, '')
+    .split('/')[0]
+    .split(':')[0];
+}
+
+export function isValidDomain(domain) {
+  return DOMAIN_REGEX.test(normalizeDomain(domain));
+}
+
+export async function ensureInitialized(db, env = {}) {
+  if (!db) {
+    throw new Error('D1 database binding "DB" is missing in wrangler configuration.');
+  }
+
+  if (!schemaInitialized) {
+    await db.batch([
+      db.prepare(`CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL)`),
+      db.prepare(`CREATE TABLE IF NOT EXISTS custom_domains (
+        id TEXT PRIMARY KEY,
+        domain TEXT UNIQUE NOT NULL,
+        label TEXT NOT NULL DEFAULT 'Custom Mail Domain (Email Routing)',
+        is_active INTEGER NOT NULL DEFAULT 1,
+        is_default INTEGER NOT NULL DEFAULT 0,
+        created_at TEXT NOT NULL
+      )`),
+      db.prepare(`CREATE TABLE IF NOT EXISTS mailboxes (
+        address TEXT PRIMARY KEY,
+        provider TEXT NOT NULL DEFAULT 'local',
+        source TEXT NOT NULL DEFAULT 'user',
+        created_at TEXT NOT NULL,
+        expires_at INTEGER NOT NULL
+      )`),
+      db.prepare(`CREATE TABLE IF NOT EXISTS messages (
+        id TEXT PRIMARY KEY,
+        address TEXT NOT NULL,
+        provider TEXT NOT NULL DEFAULT 'local',
+        sender_name TEXT NOT NULL DEFAULT '',
+        sender_address TEXT NOT NULL,
+        subject TEXT NOT NULL,
+        intro TEXT NOT NULL,
+        text_body TEXT NOT NULL DEFAULT '',
+        html_body TEXT NOT NULL DEFAULT '',
+        raw_source TEXT NOT NULL DEFAULT '',
+        attachments_json TEXT NOT NULL DEFAULT '[]',
+        otps_json TEXT NOT NULL DEFAULT '[]',
+        links_json TEXT NOT NULL DEFAULT '[]',
+        seen INTEGER NOT NULL DEFAULT 0,
+        created_at TEXT NOT NULL,
+        expires_at INTEGER NOT NULL
+      )`),
+      db.prepare(`CREATE INDEX IF NOT EXISTS idx_messages_address_created ON messages (address, created_at DESC)`),
+      db.prepare(`CREATE INDEX IF NOT EXISTS idx_messages_expires ON messages (expires_at)`),
+      db.prepare(`CREATE INDEX IF NOT EXISTS idx_mailboxes_expires ON mailboxes (expires_at)`),
+      db.prepare(`CREATE TABLE IF NOT EXISTS attachments (
+        id TEXT PRIMARY KEY,
+        message_id TEXT NOT NULL,
+        filename TEXT NOT NULL,
+        content_type TEXT NOT NULL,
+        size INTEGER NOT NULL,
+        content_base64 TEXT NOT NULL
+      )`),
+      db.prepare(`CREATE INDEX IF NOT EXISTS idx_attachments_msg ON attachments (message_id)`),
+    ]);
+    schemaInitialized = true;
+  }
+
+  const existingPass = await db
+    .prepare(`SELECT value FROM settings WHERE key = 'admin_password_hash'`)
+    .first();
+
+  if (!existingPass) {
+    const initialPass = env.ADMIN_PASSWORD || env.DEFAULT_ADMIN_PASSWORD || 'ChangeMeNow123!';
+    const passHash = await hashPassword(initialPass);
+    const jwtSecret = randomHex(32);
+    const mainDomain = normalizeDomain(env.MAIN_DOMAIN || '');
+
+    await db.batch([
+      db.prepare(`INSERT OR IGNORE INTO settings (key, value) VALUES ('admin_password_hash', ?)`).bind(passHash),
+      db.prepare(`INSERT OR IGNORE INTO settings (key, value) VALUES ('jwt_secret', ?)`).bind(jwtSecret),
+      db.prepare(`INSERT OR IGNORE INTO settings (key, value) VALUES ('main_domain', ?)`).bind(mainDomain),
+      db.prepare(`INSERT OR IGNORE INTO settings (key, value) VALUES ('enable_mailtm_pool', 'true')`),
+      db.prepare(`INSERT OR IGNORE INTO settings (key, value) VALUES ('enable_guerrilla_pool', 'true')`),
+      db.prepare(`INSERT OR IGNORE INTO settings (key, value) VALUES ('ttl_minutes', '60')`),
+    ]);
+  }
+}
+
+export async function getSettings(db, env) {
+  await ensureInitialized(db, env);
+  const { results } = await db.prepare(`SELECT key, value FROM settings`).all();
+  const map = {};
+  for (const row of results || []) map[row.key] = row.value;
+
+  return {
+    mainDomain: normalizeDomain(map.main_domain || env?.MAIN_DOMAIN || ''),
+    enableMailtmPool: map.enable_mailtm_pool !== 'false',
+    enableGuerrillaPool: map.enable_guerrilla_pool !== 'false',
+    smtpEnabled: true,
+    smtpPort: 25,
+    ttlMinutes: Number(map.ttl_minutes || 60),
+    jwtSecret: map.jwt_secret || '',
+    adminPasswordHash: map.admin_password_hash || '',
+  };
+}
+
+export async function updateSettings(db, env, patch = {}) {
+  const current = await getSettings(db, env);
+  const ops = [];
+
+  if (patch.mainDomain !== undefined) {
+    const normalized = normalizeDomain(patch.mainDomain);
+    if (normalized && !isValidDomain(normalized)) {
+      throw new Error('Invalid Main UI Domain format.');
+    }
+    if (normalized) {
+      const conflict = await db
+        .prepare(`SELECT domain FROM custom_domains WHERE domain = ?`)
+        .bind(normalized)
+        .first();
+      if (conflict) {
+        throw new Error(
+          `"${normalized}" is currently listed as a Temp Mail domain. Remove it before setting it as Main UI Domain.`
+        );
+      }
+    }
+    ops.push(
+      db.prepare(`INSERT OR REPLACE INTO settings (key, value) VALUES ('main_domain', ?)`).bind(normalized)
+    );
+  }
+
+  if (typeof patch.enableMailtmPool === 'boolean') {
+    ops.push(
+      db
+        .prepare(`INSERT OR REPLACE INTO settings (key, value) VALUES ('enable_mailtm_pool', ?)`)
+        .bind(String(patch.enableMailtmPool))
+    );
+  }
+
+  if (typeof patch.enableGuerrillaPool === 'boolean') {
+    ops.push(
+      db
+        .prepare(`INSERT OR REPLACE INTO settings (key, value) VALUES ('enable_guerrilla_pool', ?)`)
+        .bind(String(patch.enableGuerrillaPool))
+    );
+  }
+
+  if (typeof patch.ttlMinutes === 'number' && patch.ttlMinutes >= 5 && patch.ttlMinutes <= 1440) {
+    ops.push(
+      db
+        .prepare(`INSERT OR REPLACE INTO settings (key, value) VALUES ('ttl_minutes', ?)`)
+        .bind(String(Math.round(patch.ttlMinutes)))
+    );
+  }
+
+  if (ops.length > 0) await db.batch(ops);
+  return getSettings(db, env);
+}
+
+export function isMainDomainCheck(domain, configuredMain = '', reqHostname = '') {
+  const clean = normalizeDomain(domain);
+  if (!clean) return false;
+  const main = normalizeDomain(configuredMain);
+  if (main && (clean === main || clean === `www.${main}` || `www.${clean}` === main)) {
+    return true;
+  }
+  const hostClean = normalizeDomain(reqHostname);
+  if (hostClean && isValidDomain(hostClean)) {
+    const bareHost = hostClean.replace(/^www\./, '');
+    const bareDomain = clean.replace(/^www\./, '');
+    if (bareHost === bareDomain) return true;
+  }
+  return false;
+}
+
+export async function verifyAdminCredentials(db, env, password) {
+  const settings = await getSettings(db, env);
+  if (env.ADMIN_PASSWORD && password === env.ADMIN_PASSWORD) {
+    return { ok: true, jwtSecret: settings.jwtSecret };
+  }
+  const ok = await verifyPasswordHash(String(password || ''), settings.adminPasswordHash);
+  return { ok, jwtSecret: settings.jwtSecret };
+}
+
+export async function updateAdminPassword(db, env, currentPassword, newPassword) {
+  const check = await verifyAdminCredentials(db, env, currentPassword);
+  if (!check.ok) {
+    throw new Error('Current password is incorrect.');
+  }
+  if (!newPassword || String(newPassword).length < 8) {
+    throw new Error('New password must be at least 8 characters.');
+  }
+  const newHash = await hashPassword(String(newPassword));
+  const newSecret = randomHex(32);
+  await db.batch([
+    db.prepare(`INSERT OR REPLACE INTO settings (key, value) VALUES ('admin_password_hash', ?)`).bind(newHash),
+    db.prepare(`INSERT OR REPLACE INTO settings (key, value) VALUES ('jwt_secret', ?)`).bind(newSecret),
+  ]);
+  return newSecret;
+}
+
+export async function listCustomDomains(db, env) {
+  await ensureInitialized(db, env);
+  const { results } = await db
+    .prepare(`SELECT id, domain, label, is_active, is_default, created_at FROM custom_domains ORDER BY is_default DESC, created_at DESC`)
+    .all();
+  return (results || []).map((r) => ({
+    id: r.id,
+    domain: r.domain,
+    label: r.label,
+    isActive: Boolean(r.is_active),
+    isDefault: Boolean(r.is_default),
+    createdAt: r.created_at,
+  }));
+}
+
+export async function getActiveCustomDomains(db, env, reqHostname = '') {
+  const settings = await getSettings(db, env);
+  const all = await listCustomDomains(db, env);
+  return all.filter((d) => d.isActive && !isMainDomainCheck(d.domain, settings.mainDomain, reqHostname));
+}
+
+export async function addCustomDomain(db, env, { domain, label = 'Custom Mail Domain (Email Routing)', isDefault = false }, reqHostname = '') {
+  const settings = await getSettings(db, env);
+  const clean = normalizeDomain(domain);
+  if (!isValidDomain(clean)) {
+    throw new Error('Please enter a valid domain name (e.g. mailhub.xyz).');
+  }
+  if (isMainDomainCheck(clean, settings.mainDomain, reqHostname)) {
+    throw new Error(`"${clean}" is your Main UI Domain and cannot be used for temporary emails.`);
+  }
+  const existing = await db.prepare(`SELECT id FROM custom_domains WHERE domain = ?`).bind(clean).first();
+  if (existing) {
+    throw new Error(`Domain "${clean}" already exists.`);
+  }
+
+  const countRow = await db.prepare(`SELECT COUNT(*) as cnt FROM custom_domains`).first();
+  const makeDefault = Boolean(isDefault) || (countRow?.cnt || 0) === 0;
+  const ops = [];
+  if (makeDefault) {
+    ops.push(db.prepare(`UPDATE custom_domains SET is_default = 0`));
+  }
+
+  const entry = {
+    id: randomHex(6),
+    domain: clean,
+    label: String(label || 'Custom Mail Domain (Email Routing)').trim().slice(0, 48),
+    isActive: true,
+    isDefault: makeDefault,
+    createdAt: new Date().toISOString(),
+  };
+
+  ops.push(
+    db
+      .prepare(`INSERT INTO custom_domains (id, domain, label, is_active, is_default, created_at) VALUES (?, ?, ?, 1, ?, ?)`)
+      .bind(entry.id, entry.domain, entry.label, makeDefault ? 1 : 0, entry.createdAt)
+  );
+  await db.batch(ops);
+  return entry;
+}
+
+export async function updateCustomDomain(db, env, id, patch = {}) {
+  await ensureInitialized(db, env);
+  const existing = await db.prepare(`SELECT * FROM custom_domains WHERE id = ?`).bind(id).first();
+  if (!existing) throw new Error('Domain not found.');
+
+  const ops = [];
+  if (patch.isDefault === true) {
+    ops.push(db.prepare(`UPDATE custom_domains SET is_default = 0`));
+    ops.push(db.prepare(`UPDATE custom_domains SET is_default = 1 WHERE id = ?`).bind(id));
+  }
+  if (typeof patch.isActive === 'boolean') {
+    ops.push(db.prepare(`UPDATE custom_domains SET is_active = ? WHERE id = ?`).bind(patch.isActive ? 1 : 0, id));
+  }
+  if (typeof patch.label === 'string' && patch.label.trim()) {
+    ops.push(db.prepare(`UPDATE custom_domains SET label = ? WHERE id = ?`).bind(patch.label.trim().slice(0, 48), id));
+  }
+  if (ops.length > 0) await db.batch(ops);
+
+  const updated = await db.prepare(`SELECT * FROM custom_domains WHERE id = ?`).bind(id).first();
+  return {
+    id: updated.id,
+    domain: updated.domain,
+    label: updated.label,
+    isActive: Boolean(updated.is_active),
+    isDefault: Boolean(updated.is_default),
+    createdAt: updated.created_at,
+  };
+}
+
+export async function deleteCustomDomain(db, env, id) {
+  await ensureInitialized(db, env);
+  const existing = await db.prepare(`SELECT * FROM custom_domains WHERE id = ?`).bind(id).first();
+  if (!existing) throw new Error('Domain not found.');
+  await db.prepare(`DELETE FROM custom_domains WHERE id = ?`).bind(id).run();
+  if (existing.is_default) {
+    const next = await db.prepare(`SELECT id FROM custom_domains ORDER BY created_at DESC LIMIT 1`).first();
+    if (next) {
+      await db.prepare(`UPDATE custom_domains SET is_default = 1 WHERE id = ?`).bind(next.id).run();
+    }
+  }
+  return existing;
+}
+
+export async function pruneExpired(db, env) {
+  await ensureInitialized(db, env);
+  const now = Date.now();
+  await db.batch([
+    db.prepare(`DELETE FROM attachments WHERE message_id IN (SELECT id FROM messages WHERE expires_at < ?)`).bind(now),
+    db.prepare(`DELETE FROM messages WHERE expires_at < ?`).bind(now),
+    db.prepare(`DELETE FROM mailboxes WHERE expires_at < ?`).bind(now),
+  ]);
+}
+
+export async function registerMailbox(db, env, address, { provider = 'local', source = 'user' } = {}) {
+  const settings = await getSettings(db, env);
+  const key = address.toLowerCase().trim();
+  const nowIso = new Date().toISOString();
+  const expiresAt = Date.now() + settings.ttlMinutes * 60 * 1000;
+
+  await db
+    .prepare(
+      `INSERT INTO mailboxes (address, provider, source, created_at, expires_at)
+       VALUES (?, ?, ?, ?, ?)
+       ON CONFLICT(address) DO UPDATE SET expires_at = excluded.expires_at`
+    )
+    .bind(key, provider, source, nowIso, expiresAt)
+    .run();
+}
+
+export async function addMessage(db, env, address, rawMsg) {
+  const settings = await getSettings(db, env);
+  const key = address.toLowerCase().trim();
+  const id = rawMsg.id || `local_${randomHex(8)}`;
+  const createdAt = rawMsg.createdAt || new Date().toISOString();
+  const expiresAt = Date.now() + settings.ttlMinutes * 60 * 1000;
+
+  const html = rawMsg.html || '';
+  const text = rawMsg.text || '';
+  const subject = rawMsg.subject || '(No Subject)';
+  const intro = (text || html.replace(/<[^>]+>/g, ' ')).replace(/\s+/g, ' ').trim().slice(0, 140);
+  const artifacts = extractVerificationArtifacts({ subject, text, html });
+  const rawSource =
+    rawMsg.rawSource ||
+    [
+      `From: ${rawMsg.from?.name ? `${rawMsg.from.name} <${rawMsg.from.address}>` : rawMsg.from?.address || 'noreply@verifytempmail.app'}`,
+      `To: ${key}`,
+      `Subject: ${subject}`,
+      `Date: ${new Date(createdAt).toUTCString()}`,
+      `MIME-Version: 1.0`,
+      `Content-Type: text/plain; charset=utf-8`,
+      ``,
+      text || html.replace(/<[^>]+>/g, ''),
+    ].join('\r\n');
+
+  const attachmentMeta = [];
+  const ops = [
+    db
+      .prepare(
+        `INSERT INTO mailboxes (address, provider, source, created_at, expires_at)
+         VALUES (?, ?, ?, ?, ?)
+         ON CONFLICT(address) DO UPDATE SET expires_at = excluded.expires_at`
+      )
+      .bind(key, rawMsg.provider || 'local', rawMsg.source || 'inbound', createdAt, expiresAt),
+  ];
+
+  if (Array.isArray(rawMsg.attachments)) {
+    for (let i = 0; i < rawMsg.attachments.length; i++) {
+      const att = rawMsg.attachments[i];
+      const attId = att.id || `att_${randomHex(6)}`;
+      attachmentMeta.push({
+        id: attId,
+        filename: att.filename || `attachment-${i + 1}`,
+        contentType: att.contentType || 'application/octet-stream',
+        size: att.size || 0,
+        downloadUrl: `/local-attachment/${attId}`,
+      });
+      if (att.contentBase64) {
+        ops.push(
+          db
+            .prepare(
+              `INSERT INTO attachments (id, message_id, filename, content_type, size, content_base64)
+               VALUES (?, ?, ?, ?, ?, ?)`
+            )
+            .bind(
+              attId,
+              id,
+              att.filename || `attachment-${i + 1}`,
+              att.contentType || 'application/octet-stream',
+              att.size || 0,
+              att.contentBase64
+            )
+        );
+      }
+    }
+  }
+
+  ops.push(
+    db
+      .prepare(
+        `INSERT INTO messages (
+          id, address, provider, sender_name, sender_address, subject, intro,
+          text_body, html_body, raw_source, attachments_json, otps_json, links_json,
+          seen, created_at, expires_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?)`
+      )
+      .bind(
+        id,
+        key,
+        rawMsg.provider || 'local',
+        rawMsg.from?.name || '',
+        rawMsg.from?.address || 'unknown@sender',
+        subject,
+        intro,
+        text,
+        html,
+        rawSource,
+        JSON.stringify(attachmentMeta),
+        JSON.stringify(artifacts.otps),
+        JSON.stringify(artifacts.verificationLinks),
+        createdAt,
+        expiresAt
+      )
+  );
+
+  await db.batch(ops);
+
+  return {
+    id,
+    provider: rawMsg.provider || 'local',
+    from: rawMsg.from || { name: '', address: 'unknown@sender' },
+    to: [{ name: '', address: key }],
+    subject,
+    intro,
+    text,
+    html,
+    rawSource,
+    seen: false,
+    hasAttachments: attachmentMeta.length > 0,
+    attachments: attachmentMeta,
+    createdAt,
+    otps: artifacts.otps,
+    verificationLinks: artifacts.verificationLinks,
+    isLocal: true,
+  };
+}
+
+export async function listMessagesForAddress(db, env, address) {
+  await pruneExpired(db, env);
+  const key = address.toLowerCase().trim();
+  const { results } = await db
+    .prepare(
+      `SELECT id, provider, sender_name, sender_address, subject, intro, attachments_json, otps_json, links_json, seen, created_at
+       FROM messages WHERE address = ? ORDER BY created_at DESC LIMIT 50`
+    )
+    .bind(key)
+    .all();
+
+  return (results || []).map((r) => {
+    const atts = JSON.parse(r.attachments_json || '[]');
+    return {
+      id: r.id,
+      provider: r.provider,
+      from: { name: r.sender_name, address: r.sender_address },
+      subject: r.subject,
+      intro: r.intro,
+      seen: Boolean(r.seen),
+      hasAttachments: atts.length > 0,
+      createdAt: r.created_at,
+      otps: JSON.parse(r.otps_json || '[]'),
+      verificationLinks: JSON.parse(r.links_json || '[]'),
+      isLocal: true,
+    };
+  });
+}
+
+export async function getMessageById(db, env, address, id, { blockImages = false } = {}) {
+  await ensureInitialized(db, env);
+  const key = address.toLowerCase().trim();
+  const r = await db
+    .prepare(`SELECT * FROM messages WHERE address = ? AND id = ?`)
+    .bind(key, id)
+    .first();
+  if (!r) return null;
+
+  if (!r.seen) {
+    await db.prepare(`UPDATE messages SET seen = 1 WHERE id = ?`).bind(id).run();
+  }
+
+  return {
+    id: r.id,
+    provider: r.provider,
+    from: { name: r.sender_name, address: r.sender_address },
+    to: [{ name: '', address: r.address }],
+    subject: r.subject,
+    intro: r.intro,
+    text: r.text_body,
+    html: r.html_body,
+    sanitizedHtml: sanitizeEmailHtml(r.html_body, { blockImages }),
+    rawSource: r.raw_source,
+    seen: true,
+    hasAttachments: JSON.parse(r.attachments_json || '[]').length > 0,
+    attachments: JSON.parse(r.attachments_json || '[]'),
+    createdAt: r.created_at,
+    otps: JSON.parse(r.otps_json || '[]'),
+    verificationLinks: JSON.parse(r.links_json || '[]'),
+    isLocal: true,
+  };
+}
+
+export async function deleteMessageById(db, env, address, id) {
+  await ensureInitialized(db, env);
+  const key = address.toLowerCase().trim();
+  await db.batch([
+    db.prepare(`DELETE FROM attachments WHERE message_id = ?`).bind(id),
+    db.prepare(`DELETE FROM messages WHERE address = ? AND id = ?`).bind(key, id),
+  ]);
+  return true;
+}
+
+export async function getAttachmentById(db, env, attachmentId) {
+  await ensureInitialized(db, env);
+  return await db.prepare(`SELECT * FROM attachments WHERE id = ?`).bind(attachmentId).first();
+}
+
+export async function listAllMailboxes(db, env) {
+  await pruneExpired(db, env);
+  const { results } = await db
+    .prepare(
+      `SELECT m.address, m.provider, m.source, m.created_at,
+              COUNT(msg.id) AS message_count,
+              COALESCE(MAX(msg.created_at), m.created_at) AS latest_at
+       FROM mailboxes m
+       LEFT JOIN messages msg ON msg.address = m.address
+       GROUP BY m.address
+       ORDER BY latest_at DESC
+       LIMIT 100`
+    )
+    .all();
+
+  return (results || []).map((r) => ({
+    address: r.address,
+    provider: r.provider,
+    source: r.source,
+    createdAt: r.created_at,
+    messageCount: Number(r.message_count || 0),
+    latestAt: r.latest_at,
+  }));
+}
+
+export async function listRecentMessages(db, env, limit = 50) {
+  await pruneExpired(db, env);
+  const { results } = await db
+    .prepare(
+      `SELECT id, address, provider, sender_name, sender_address, subject, intro, seen, otps_json, created_at
+       FROM messages ORDER BY created_at DESC LIMIT ?`
+    )
+    .bind(limit)
+    .all();
+
+  return (results || []).map((r) => ({
+    id: r.id,
+    address: r.address,
+    provider: r.provider,
+    from: { name: r.sender_name, address: r.sender_address },
+    subject: r.subject,
+    intro: r.intro,
+    seen: Boolean(r.seen),
+    otps: JSON.parse(r.otps_json || '[]'),
+    createdAt: r.created_at,
+  }));
+}
+
+export async function purgeMailbox(db, env, address) {
+  await ensureInitialized(db, env);
+  const key = address.toLowerCase().trim();
+  await db.batch([
+    db.prepare(`DELETE FROM attachments WHERE message_id IN (SELECT id FROM messages WHERE address = ?)`).bind(key),
+    db.prepare(`DELETE FROM messages WHERE address = ?`).bind(key),
+    db.prepare(`DELETE FROM mailboxes WHERE address = ?`).bind(key),
+  ]);
+  return true;
+}
+
+export async function createSimulatedEmail(db, env, address) {
+  const otp = String(100000 + Math.floor(Math.random() * 900000));
+  const token = randomHex(16);
+  const verifyUrl = `https://verifytempmail.app/demo/verify?token=${token}&code=${otp}`;
+  const services = [
+    { name: 'CloudAuth Security', email: 'security@cloudauth.io' },
+    { name: 'NovaPay Account Guard', email: 'verify@novapay.dev' },
+    { name: 'DevStack Workspace', email: 'noreply@devstack.cloud' },
+  ];
+  const svc = services[Math.floor(Math.random() * services.length)];
+
+  const subject = `[${svc.name}] Your verification code is ${otp}`;
+  const text = `${svc.name}\n\nHello,\n\nUse the verification code below to complete your sign-in:\n\n${otp}\n\nOr click the verification link:\n${verifyUrl}\n\nThis code expires in 10 minutes.\n`;
+  const html = `
+  <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; max-width: 560px; margin: 0 auto; background: #ffffff; border: 1px solid #e2e8f0; border-radius: 16px; overflow: hidden;">
+    <div style="background: linear-gradient(135deg, #4f46e5, #0ea5e9); padding: 28px 32px; color: #ffffff;">
+      <div style="font-size: 13px; letter-spacing: 0.08em; text-transform: uppercase; opacity: 0.9; font-weight: 600;">${svc.name}</div>
+      <h1 style="margin: 8px 0 0; font-size: 22px; font-weight: 700;">Verify Your Email Address</h1>
+    </div>
+    <div style="padding: 32px; color: #1e293b; line-height: 1.6;">
+      <p style="margin: 0 0 16px;">Hello <strong>${address}</strong>,</p>
+      <p style="margin: 0 0 24px; color: #475569;">Enter the one-time verification code below to confirm your account. Verify TempMail automatically detects and surfaces this code for 1-click copy.</p>
+      <div style="background: #f8fafc; border: 1px dashed #cbd5e1; border-radius: 12px; padding: 20px; text-align: center; margin: 0 0 24px;">
+        <div style="font-size: 12px; text-transform: uppercase; letter-spacing: 0.1em; color: #64748b; margin-bottom: 6px;">One-Time Passcode</div>
+        <div style="font-family: 'Courier New', monospace; font-size: 34px; font-weight: 800; letter-spacing: 8px; color: #4f46e5;">${otp}</div>
+      </div>
+      <div style="text-align: center; margin: 0 0 24px;">
+        <a href="${verifyUrl}" style="display: inline-block; background: #4f46e5; color: #ffffff; text-decoration: none; font-weight: 600; padding: 12px 28px; border-radius: 10px;">Confirm Verification Link</a>
+      </div>
+    </div>
+  </div>`;
+
+  return addMessage(db, env, address, {
+    provider: 'local-sim',
+    source: 'simulated',
+    from: { name: svc.name, address: svc.email },
+    subject,
+    text,
+    html,
+  });
+}
