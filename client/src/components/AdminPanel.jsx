@@ -26,6 +26,9 @@ import {
   BarChart3,
   MapPin,
   Search,
+  Menu,
+  X,
+  ExternalLink,
 } from 'lucide-react';
 import { formatRelativeTime, formatFullDate } from '../utils/time';
 
@@ -79,6 +82,7 @@ export default function AdminPanel({ theme, onToggleTheme }) {
 
   const [tab, setTab] = useState('domains'); // 'domains' | 'mailboxes' | 'analytics' | 'settings'
   const [geoSearch, setGeoSearch] = useState('');
+  const [sidebarOpen, setSidebarOpen] = useState(false);
   const [overview, setOverview] = useState(null);
   const [loadingOverview, setLoadingOverview] = useState(false);
   const [bannerMsg, setBannerMsg] = useState(null);
@@ -523,150 +527,251 @@ export default function AdminPanel({ theme, onToggleTheme }) {
     ...(overview?.cloudPools?.guerrilla || []).map((domain) => ({ domain, tag: 'Guerrilla Pool' })),
   ];
 
+  const navItems = [
+    {
+      id: 'domains',
+      label: 'Temp Mail Domains',
+      desc: 'Main guard & MX pool',
+      icon: Globe,
+      badge: overview?.customDomains?.filter((d) => d.isActive).length ?? 0,
+    },
+    {
+      id: 'mailboxes',
+      label: 'Mailboxes & Inbox',
+      desc: 'Generate & receive',
+      icon: Mail,
+      badge: overview?.mailboxes?.length ?? 0,
+    },
+    {
+      id: 'analytics',
+      label: 'Analytics & Locations',
+      desc: 'IP, country & charts',
+      icon: BarChart3,
+      badge: overview?.analytics?.totalGenerated ?? 0,
+    },
+    {
+      id: 'settings',
+      label: 'Security & Settings',
+      desc: 'TTL & password',
+      icon: Settings,
+    },
+  ];
+
+  const activeNav = navItems.find((n) => n.id === tab) || navItems[0];
+
+  const SidebarContent = () => (
+    <div className="flex flex-col h-full">
+      {/* Sidebar Brand */}
+      <div className="h-16 px-5 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2 shrink-0">
+        <div className="flex items-center gap-2.5 min-w-0">
+          <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-indigo-600 to-cyan-500 flex items-center justify-center text-white shadow-sm shrink-0">
+            <ShieldCheck className="w-5 h-5" />
+          </div>
+          <div className="min-w-0">
+            <p className="font-extrabold text-sm text-slate-900 dark:text-white leading-none truncate">
+              Verify <span className="text-indigo-600 dark:text-indigo-400">Admin</span>
+            </p>
+            <p className="text-[11px] text-slate-400 mt-1 truncate">Control Dashboard</p>
+          </div>
+        </div>
+        <button
+          type="button"
+          onClick={() => setSidebarOpen(false)}
+          className="lg:hidden p-1.5 rounded-lg text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800"
+          aria-label="Close sidebar"
+        >
+          <X className="w-4 h-4" />
+        </button>
+      </div>
+
+      {/* Navigation Links */}
+      <div className="flex-1 px-3 py-4 space-y-1 overflow-y-auto">
+        <p className="px-3 pb-2 text-[10px] font-bold uppercase tracking-widest text-slate-400">
+          Management
+        </p>
+        {navItems.map((item) => {
+          const Icon = item.icon;
+          const active = tab === item.id;
+          return (
+            <button
+              key={item.id}
+              type="button"
+              onClick={() => {
+                setTab(item.id);
+                setSidebarOpen(false);
+              }}
+              className={`w-full flex items-center justify-between gap-2.5 px-3 py-2.5 rounded-xl text-left transition-all ${
+                active
+                  ? 'bg-indigo-600 text-white shadow-md shadow-indigo-600/20'
+                  : 'text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800/70'
+              }`}
+            >
+              <div className="flex items-center gap-2.5 min-w-0">
+                <Icon className={`w-4 h-4 shrink-0 ${active ? 'text-white' : 'text-slate-400'}`} />
+                <div className="min-w-0">
+                  <p className="text-xs sm:text-sm font-semibold truncate leading-tight">{item.label}</p>
+                  <p className={`text-[10px] truncate mt-0.5 ${active ? 'text-indigo-100' : 'text-slate-400'}`}>
+                    {item.desc}
+                  </p>
+                </div>
+              </div>
+              {item.badge !== undefined && (
+                <span
+                  className={`px-2 py-0.5 rounded-md text-[11px] font-bold font-mono shrink-0 ${
+                    active
+                      ? 'bg-white/20 text-white'
+                      : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300'
+                  }`}
+                >
+                  {item.badge}
+                </span>
+              )}
+            </button>
+          );
+        })}
+      </div>
+
+      {/* Sidebar Bottom Status & Actions */}
+      <div className="p-3 border-t border-slate-200 dark:border-slate-800 space-y-2 shrink-0">
+        <div
+          className={`flex items-center gap-2 px-3 py-2 rounded-xl text-xs font-semibold border ${
+            overview?.smtp?.listening
+              ? 'bg-emerald-500/10 border-emerald-500/20 text-emerald-700 dark:text-emerald-300'
+              : 'bg-amber-500/10 border-amber-500/20 text-amber-700 dark:text-amber-300'
+          }`}
+        >
+          <Server className="w-3.5 h-3.5 shrink-0" />
+          <span className="truncate">
+            {overview?.smtp?.listening ? `Mail: ${overview.smtp.port}` : 'Mail Standby'}
+          </span>
+        </div>
+
+        <a
+          href={mainSiteUrl}
+          className="w-full flex items-center justify-between px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-800 text-xs font-semibold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
+        >
+          <span>Open Main Site</span>
+          <ExternalLink className="w-3.5 h-3.5 text-slate-400" />
+        </a>
+
+        <button
+          type="button"
+          onClick={handleLogout}
+          className="w-full flex items-center justify-center gap-2 px-3 py-2 rounded-xl bg-rose-50 dark:bg-rose-500/10 hover:bg-rose-100 dark:hover:bg-rose-500/20 text-rose-600 dark:text-rose-300 text-xs font-semibold transition-colors"
+        >
+          <LogOut className="w-3.5 h-3.5" />
+          <span>Sign Out</span>
+        </button>
+      </div>
+    </div>
+  );
+
   return (
-    <div className="min-h-screen bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100">
-      {/* Top Bar */}
-      <header className="sticky top-0 z-30 border-b border-slate-200 dark:border-slate-800 bg-white/90 dark:bg-slate-950/90 backdrop-blur-lg">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-3">
-          <div className="flex items-center gap-3">
-            <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-indigo-600 to-cyan-500 flex items-center justify-center text-white">
-              <ShieldCheck className="w-5 h-5" />
-            </div>
-            <div>
-              <h1 className="font-extrabold text-sm sm:text-base leading-none">
-                Verify TempMail <span className="text-indigo-600 dark:text-indigo-400">Admin</span>
-              </h1>
-              <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
-                Domain Pool, SMTP & Live Mailbox Controller
-              </p>
+    <div className="min-h-screen flex bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100">
+      {/* Desktop Sticky Sidebar */}
+      <aside className="hidden lg:flex lg:flex-col lg:w-64 lg:shrink-0 sticky top-0 h-screen border-r border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/95">
+        <SidebarContent />
+      </aside>
+
+      {/* Mobile Drawer Sidebar */}
+      {sidebarOpen && (
+        <div className="fixed inset-0 z-50 lg:hidden flex">
+          <div
+            className="fixed inset-0 bg-slate-950/60 backdrop-blur-sm"
+            onClick={() => setSidebarOpen(false)}
+          />
+          <aside className="relative z-10 w-72 max-w-[85vw] h-full bg-white dark:bg-slate-900 border-r border-slate-200 dark:border-slate-800 shadow-2xl">
+            <SidebarContent />
+          </aside>
+        </div>
+      )}
+
+      {/* Right Main Area */}
+      <div className="flex-1 min-w-0 flex flex-col">
+        {/* Top Bar */}
+        <header className="sticky top-0 z-30 h-16 border-b border-slate-200 dark:border-slate-800 bg-white/90 dark:bg-slate-950/90 backdrop-blur-lg px-4 sm:px-6 lg:px-8 flex items-center justify-between gap-3">
+          <div className="flex items-center gap-3 min-w-0">
+            <button
+              type="button"
+              onClick={() => setSidebarOpen(true)}
+              className="lg:hidden p-2 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200"
+              aria-label="Open admin menu"
+            >
+              <Menu className="w-5 h-5" />
+            </button>
+            <div className="min-w-0">
+              <h1 className="font-extrabold text-sm sm:text-base truncate">{activeNav.label}</h1>
+              <p className="text-[11px] text-slate-400 truncate hidden sm:block">{activeNav.desc}</p>
             </div>
           </div>
 
-          <div className="flex items-center gap-2">
-            <span
-              className={`hidden md:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold border ${
-                overview?.smtp?.listening
-                  ? 'bg-emerald-500/10 border-emerald-500/25 text-emerald-700 dark:text-emerald-300'
-                  : 'bg-amber-500/10 border-amber-500/25 text-amber-700 dark:text-amber-300'
-              }`}
+          <div className="flex items-center gap-2 shrink-0">
+            <button
+              onClick={loadOverview}
+              disabled={loadingOverview}
+              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-xs font-semibold hover:bg-slate-100 dark:hover:bg-slate-800"
             >
-              <Server className="w-3.5 h-3.5" />
-              {overview?.smtp?.listening
-                ? `SMTP Inbound Port ${overview.smtp.port}`
-                : 'SMTP Standby'}
-            </span>
-
-            <a
-              href={mainSiteUrl}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-800 text-xs font-semibold hover:bg-slate-100 dark:hover:bg-slate-800"
-            >
-              <ArrowLeft className="w-3.5 h-3.5" />
-              Main UI
-            </a>
+              <RefreshCw className={`w-3.5 h-3.5 ${loadingOverview ? 'animate-spin text-indigo-500' : ''}`} />
+              <span className="hidden sm:inline">Refresh</span>
+            </button>
 
             <button
               onClick={onToggleTheme}
-              className="p-2 rounded-xl border border-slate-200 dark:border-slate-800 hover:bg-slate-100 dark:hover:bg-slate-800"
+              className="p-2 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 hover:bg-slate-100 dark:hover:bg-slate-800"
               aria-label="Toggle theme"
             >
               {theme === 'dark' ? <Sun className="w-4 h-4 text-amber-400" /> : <Moon className="w-4 h-4" />}
             </button>
-
-            <button
-              onClick={handleLogout}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-rose-50 dark:bg-rose-500/10 text-rose-600 dark:text-rose-300 text-xs font-semibold hover:bg-rose-100 dark:hover:bg-rose-500/20"
-            >
-              <LogOut className="w-3.5 h-3.5" />
-              <span className="hidden sm:inline">Logout</span>
-            </button>
           </div>
-        </div>
-      </header>
+        </header>
 
-      <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6">
-        {bannerMsg && (
-          <div
-            className={`p-3.5 rounded-xl border text-sm font-semibold flex items-center justify-between ${
-              bannerMsg.type === 'error'
-                ? 'bg-rose-50 dark:bg-rose-500/10 border-rose-200 dark:border-rose-500/30 text-rose-700 dark:text-rose-300'
-                : 'bg-emerald-50 dark:bg-emerald-500/10 border-emerald-200 dark:border-emerald-500/30 text-emerald-700 dark:text-emerald-300'
-            }`}
-          >
-            <span>{bannerMsg.text}</span>
-          </div>
-        )}
-
-        {/* KPI Cards */}
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-          {[
-            {
-              label: 'Custom Mail Domains',
-              val: overview?.customDomains?.filter((d) => d.isActive).length ?? 0,
-              sub: `${overview?.customDomains?.length ?? 0} total configured`,
-            },
-            {
-              label: 'Active Custom Inboxes',
-              val: overview?.mailboxes?.length ?? 0,
-              sub: 'Synced with main site',
-            },
-            {
-              label: 'Received Messages',
-              val: overview?.recentMessages?.length ?? 0,
-              sub: `TTL ${overview?.settings?.ttlMinutes || 60} mins`,
-            },
-            {
-              label: 'Main UI Domain Guard',
-              val: overview?.settings?.mainDomain || overview?.detectedHost || 'Active',
-              sub: 'UI-only (mail blocked)',
-            },
-          ].map((k) => (
+        <main className="flex-1 w-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6">
+          {bannerMsg && (
             <div
-              key={k.label}
-              className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4"
+              className={`p-3.5 rounded-xl border text-sm font-semibold flex items-center justify-between ${
+                bannerMsg.type === 'error'
+                  ? 'bg-rose-50 dark:bg-rose-500/10 border-rose-200 dark:border-rose-500/30 text-rose-700 dark:text-rose-300'
+                  : 'bg-emerald-50 dark:bg-emerald-500/10 border-emerald-200 dark:border-emerald-500/30 text-emerald-700 dark:text-emerald-300'
+              }`}
             >
-              <p className="text-xs font-semibold text-slate-500 dark:text-slate-400">{k.label}</p>
-              <p className="mt-1 text-lg sm:text-2xl font-extrabold truncate">{k.val}</p>
-              <p className="mt-0.5 text-[11px] text-slate-400">{k.sub}</p>
+              <span>{bannerMsg.text}</span>
             </div>
-          ))}
-        </div>
+          )}
 
-        {/* Navigation Tabs */}
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 dark:border-slate-800 pb-3">
-          <div className="flex flex-wrap gap-2">
+          {/* KPI Cards */}
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
             {[
-              { id: 'domains', label: 'Temp Mail Domains & Main Guard', icon: Globe },
-              { id: 'mailboxes', label: 'Generate & Receive Temp Mail', icon: Mail },
-              { id: 'analytics', label: 'Analytics & Locations', icon: BarChart3 },
-              { id: 'settings', label: 'Security & Settings', icon: Settings },
-            ].map((t) => {
-              const Icon = t.icon;
-              return (
-                <button
-                  key={t.id}
-                  onClick={() => setTab(t.id)}
-                  className={`inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold transition-colors ${
-                    tab === t.id
-                      ? 'bg-indigo-600 text-white shadow-sm'
-                      : 'bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
-                  }`}
-                >
-                  <Icon className="w-4 h-4" />
-                  <span>{t.label}</span>
-                </button>
-              );
-            })}
+              {
+                label: 'Custom Mail Domains',
+                val: overview?.customDomains?.filter((d) => d.isActive).length ?? 0,
+                sub: `${overview?.customDomains?.length ?? 0} total configured`,
+              },
+              {
+                label: 'Active Custom Inboxes',
+                val: overview?.mailboxes?.length ?? 0,
+                sub: 'Synced with main site',
+              },
+              {
+                label: 'Received Messages',
+                val: overview?.recentMessages?.length ?? 0,
+                sub: `TTL ${overview?.settings?.ttlMinutes || 60} mins`,
+              },
+              {
+                label: 'Main UI Domain Guard',
+                val: overview?.settings?.mainDomain || overview?.detectedHost || 'Active',
+                sub: 'UI-only (mail blocked)',
+              },
+            ].map((k) => (
+              <div
+                key={k.label}
+                className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4"
+              >
+                <p className="text-xs font-semibold text-slate-500 dark:text-slate-400">{k.label}</p>
+                <p className="mt-1 text-lg sm:text-2xl font-extrabold truncate">{k.val}</p>
+                <p className="mt-0.5 text-[11px] text-slate-400">{k.sub}</p>
+              </div>
+            ))}
           </div>
-
-          <button
-            onClick={loadOverview}
-            disabled={loadingOverview}
-            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-xs font-semibold hover:bg-slate-100 dark:hover:bg-slate-800"
-          >
-            <RefreshCw className={`w-3.5 h-3.5 ${loadingOverview ? 'animate-spin text-indigo-500' : ''}`} />
-            Refresh
-          </button>
-        </div>
 
         {/* TAB 1: DOMAINS */}
         {tab === 'domains' && (
@@ -1516,7 +1621,8 @@ export default function AdminPanel({ theme, onToggleTheme }) {
             </div>
           </div>
         )}
-      </main>
+        </main>
+      </div>
     </div>
   );
 }
