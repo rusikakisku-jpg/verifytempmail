@@ -769,7 +769,9 @@ export default {
 
   // Cloudflare Email Routing Inbound Handler
   async email(message, env, ctx) {
-    const recipient = String(message.to || '').toLowerCase().trim();
+    const rawTo = String(message.to || '').trim();
+    const angleMatch = rawTo.match(/<([^>]+)>/);
+    const recipient = (angleMatch ? angleMatch[1] : rawTo).toLowerCase().trim();
     const domain = recipient.split('@')[1] || '';
 
     const settings = await getSettings(env.DB, env);
@@ -785,15 +787,19 @@ export default {
     }
 
     const rawBuf = await new Response(message.raw).arrayBuffer();
-    const rawText = new TextDecoder().decode(rawBuf);
+    const rawText = new TextDecoder().decode(rawBuf).slice(0, 250000);
     const parsed = await PostalMime.parse(rawBuf);
 
-    const attachments = (parsed.attachments || []).map((att) => ({
-      filename: att.filename || 'attachment',
-      contentType: att.mimeType || 'application/octet-stream',
-      size: att.content ? att.content.byteLength : 0,
-      contentBase64: att.content ? uint8ToBase64(att.content) : '',
-    }));
+    const MAX_ATT_BYTES = 512 * 1024;
+    const attachments = (parsed.attachments || []).slice(0, 5).map((att) => {
+      const size = att.content ? att.content.byteLength : 0;
+      return {
+        filename: att.filename || 'attachment',
+        contentType: att.mimeType || 'application/octet-stream',
+        size,
+        contentBase64: att.content && size <= MAX_ATT_BYTES ? uint8ToBase64(att.content) : '',
+      };
+    });
 
     await addMessage(env.DB, env, recipient, {
       provider: 'local',
