@@ -81,8 +81,8 @@ export async function ensureInitialized(db, env = {}) {
     .first();
 
   if (!existingPass) {
-    const initialPass = env.ADMIN_PASSWORD || env.DEFAULT_ADMIN_PASSWORD || 'ChangeMeNow123!';
-    const passHash = await hashPassword(initialPass);
+    const initialPass = env.ADMIN_PASSWORD || env.DEFAULT_ADMIN_PASSWORD || '';
+    const passHash = initialPass ? await hashPassword(initialPass) : '';
     const jwtSecret = randomHex(32);
     const mainDomain = normalizeDomain(env.MAIN_DOMAIN || '');
 
@@ -188,6 +188,12 @@ export async function verifyAdminCredentials(db, env, password) {
   const settings = await getSettings(db, env);
   if (env.ADMIN_PASSWORD && password === env.ADMIN_PASSWORD) {
     return { ok: true, jwtSecret: settings.jwtSecret };
+  }
+  if (!settings.adminPasswordHash) {
+    if (!env.ADMIN_PASSWORD && !env.DEFAULT_ADMIN_PASSWORD) {
+      throw new Error('ADMIN_PASSWORD secret is not configured in Cloudflare Worker Settings.');
+    }
+    return { ok: false, jwtSecret: settings.jwtSecret };
   }
   const ok = await verifyPasswordHash(String(password || ''), settings.adminPasswordHash);
   return { ok, jwtSecret: settings.jwtSecret };

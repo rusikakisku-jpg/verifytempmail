@@ -490,19 +490,23 @@ async function requireAdmin(c, next) {
 }
 
 app.post('/api/admin/login', async (c) => {
-  const { password } = await c.req.json().catch(() => ({}));
-  const check = await verifyAdminCredentials(c.env.DB, c.env, password);
-  if (!check.ok) {
-    return c.json({ error: 'Invalid admin password.' }, 401);
+  try {
+    const { password } = await c.req.json().catch(() => ({}));
+    const check = await verifyAdminCredentials(c.env.DB, c.env, password);
+    if (!check.ok) {
+      return c.json({ error: 'Invalid admin password.' }, 401);
+    }
+    const token = await signAdminToken(check.jwtSecret, 24);
+    setCookie(c, 'vtm_admin', token, {
+      httpOnly: true,
+      sameSite: 'Lax',
+      path: '/',
+      maxAge: 24 * 60 * 60,
+    });
+    return c.json({ ok: true, token });
+  } catch (err) {
+    return c.json({ error: err.message || 'Admin login failed.' }, 400);
   }
-  const token = await signAdminToken(check.jwtSecret, 24);
-  setCookie(c, 'vtm_admin', token, {
-    httpOnly: true,
-    sameSite: 'Lax',
-    path: '/',
-    maxAge: 24 * 60 * 60,
-  });
-  return c.json({ ok: true, token });
 });
 
 app.post('/api/admin/logout', (c) => {

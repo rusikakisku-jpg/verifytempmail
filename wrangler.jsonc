@@ -20,7 +20,6 @@
     "crons": ["0 * * * *"]
   },
   "vars": {
-    "MAIN_DOMAIN": "",
-    "DEFAULT_ADMIN_PASSWORD": "ChangeMeNow123!"
+    "MAIN_DOMAIN": ""
   }
 }
