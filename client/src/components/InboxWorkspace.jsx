@@ -10,7 +10,6 @@ import {
   ArrowLeft,
   Paperclip,
   Download,
-  FileCode2,
   MailOpen,
   RefreshCw,
 } from 'lucide-react';
@@ -295,16 +294,6 @@ export default function InboxWorkspace({
                     </span>
 
                     <div className="flex items-center gap-1.5">
-                      <button
-                        onClick={() => onExportSource(selectedMessage.id, true)}
-                        className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 text-xs font-semibold text-slate-600 dark:text-slate-300 transition-colors"
-                        title="Download .eml file"
-                        aria-label="Download .eml"
-                      >
-                        <FileCode2 className="w-3.5 h-3.5" />
-                        <span className="hidden sm:inline">Download</span>
-                      </button>
-
                       <button
                         onClick={() => onDeleteMessage(selectedMessage.id)}
                         className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-rose-200 dark:border-rose-500/30 bg-rose-50/70 dark:bg-rose-500/10 hover:bg-rose-100 dark:hover:bg-rose-500/20 text-xs font-semibold text-rose-600 dark:text-rose-400 transition-colors"
