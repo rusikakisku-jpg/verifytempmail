@@ -12,6 +12,7 @@ import {
   ArrowRight,
   Globe,
 } from 'lucide-react';
+import { handleSpaLinkClick } from './InfoPages';
 
 const FEATURES = [
   {
@@ -115,13 +116,14 @@ export function LandingContent({ onNavigate }) {
                 Engineered for privacy, speed, and verification
               </h2>
             </div>
-            <button
-              onClick={() => onNavigate('/security')}
+            <a
+              href="/security"
+              onClick={(e) => handleSpaLinkClick(e, '/security', onNavigate)}
               className="inline-flex items-center gap-1.5 text-sm font-semibold text-indigo-600 dark:text-indigo-400 hover:underline self-start md:self-auto"
             >
               Read our Security Architecture
               <ArrowRight className="w-4 h-4" />
-            </button>
+            </a>
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5 sm:gap-6">
@@ -238,9 +240,10 @@ export function SiteFooter({ onNavigate }) {
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-8 lg:gap-10">
           {/* Brand Column */}
           <div className="lg:col-span-5 space-y-4">
-            <button
-              onClick={() => onNavigate('/')}
-              className="flex items-center gap-2.5 text-left"
+            <a
+              href="/"
+              onClick={(e) => handleSpaLinkClick(e, '/', onNavigate)}
+              className="inline-flex items-center gap-2.5 text-left"
             >
               <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-indigo-600 via-blue-600 to-emerald-500 flex items-center justify-center shadow-md shadow-indigo-500/20">
                 <ShieldCheck className="w-5 h-5 text-white" />
@@ -253,7 +256,7 @@ export function SiteFooter({ onNavigate }) {
                   Instant OTP & Disposable Inbox
                 </span>
               </div>
-            </button>
+            </a>
 
             <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400 max-w-sm leading-relaxed">
               Privacy-first disposable email service with automatic OTP extraction, XSS-safe sandboxed email rendering, and zero user registration.
@@ -272,24 +275,24 @@ export function SiteFooter({ onNavigate }) {
             </h3>
             <ul className="space-y-2.5 text-xs sm:text-sm text-slate-600 dark:text-slate-400">
               <li>
-                <button onClick={() => onNavigate('/')} className="hover:text-indigo-600 dark:hover:text-indigo-400">
+                <a href="/" onClick={(e) => handleSpaLinkClick(e, '/', onNavigate)} className="hover:text-indigo-600 dark:hover:text-indigo-400">
                   Live Temp Inbox
-                </button>
+                </a>
               </li>
               <li>
-                <button onClick={() => onNavigate('/about')} className="hover:text-indigo-600 dark:hover:text-indigo-400">
+                <a href="/about" onClick={(e) => handleSpaLinkClick(e, '/about', onNavigate)} className="hover:text-indigo-600 dark:hover:text-indigo-400">
                   About Us
-                </button>
+                </a>
               </li>
               <li>
-                <button onClick={() => onNavigate('/security')} className="hover:text-indigo-600 dark:hover:text-indigo-400">
+                <a href="/security" onClick={(e) => handleSpaLinkClick(e, '/security', onNavigate)} className="hover:text-indigo-600 dark:hover:text-indigo-400">
                   Security & Zero-Logs
-                </button>
+                </a>
               </li>
               <li>
-                <button onClick={() => onNavigate('/api-docs')} className="hover:text-indigo-600 dark:hover:text-indigo-400">
+                <a href="/api-docs" onClick={(e) => handleSpaLinkClick(e, '/api-docs', onNavigate)} className="hover:text-indigo-600 dark:hover:text-indigo-400">
                   Developer API
-                </button>
+                </a>
               </li>
             </ul>
           </div>
@@ -301,24 +304,24 @@ export function SiteFooter({ onNavigate }) {
             </h3>
             <ul className="space-y-2.5 text-xs sm:text-sm text-slate-600 dark:text-slate-400">
               <li>
-                <button onClick={() => onNavigate('/privacy')} className="hover:text-indigo-600 dark:hover:text-indigo-400">
+                <a href="/privacy" onClick={(e) => handleSpaLinkClick(e, '/privacy', onNavigate)} className="hover:text-indigo-600 dark:hover:text-indigo-400">
                   Privacy Policy
-                </button>
+                </a>
               </li>
               <li>
-                <button onClick={() => onNavigate('/terms')} className="hover:text-indigo-600 dark:hover:text-indigo-400">
+                <a href="/terms" onClick={(e) => handleSpaLinkClick(e, '/terms', onNavigate)} className="hover:text-indigo-600 dark:hover:text-indigo-400">
                   Terms of Service
-                </button>
+                </a>
               </li>
               <li>
-                <button onClick={() => onNavigate('/cookies')} className="hover:text-indigo-600 dark:hover:text-indigo-400">
+                <a href="/cookies" onClick={(e) => handleSpaLinkClick(e, '/cookies', onNavigate)} className="hover:text-indigo-600 dark:hover:text-indigo-400">
                   Cookie & Storage Policy
-                </button>
+                </a>
               </li>
               <li>
-                <button onClick={() => onNavigate('/abuse')} className="hover:text-indigo-600 dark:hover:text-indigo-400">
+                <a href="/abuse" onClick={(e) => handleSpaLinkClick(e, '/abuse', onNavigate)} className="hover:text-indigo-600 dark:hover:text-indigo-400">
                   Anti-Abuse & DMCA Policy
-                </button>
+                </a>
               </li>
             </ul>
           </div>
@@ -330,14 +333,14 @@ export function SiteFooter({ onNavigate }) {
             </h3>
             <ul className="space-y-2.5 text-xs sm:text-sm text-slate-600 dark:text-slate-400">
               <li>
-                <button onClick={() => onNavigate('/contact')} className="hover:text-indigo-600 dark:hover:text-indigo-400">
+                <a href="/contact" onClick={(e) => handleSpaLinkClick(e, '/contact', onNavigate)} className="hover:text-indigo-600 dark:hover:text-indigo-400">
                   Contact & Support
-                </button>
+                </a>
               </li>
               <li>
-                <button onClick={() => onNavigate('/abuse')} className="hover:text-indigo-600 dark:hover:text-indigo-400">
+                <a href="/abuse" onClick={(e) => handleSpaLinkClick(e, '/abuse', onNavigate)} className="hover:text-indigo-600 dark:hover:text-indigo-400">
                   Report Abuse
-                </button>
+                </a>
               </li>
             </ul>
           </div>

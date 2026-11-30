@@ -3,7 +3,7 @@ import Navbar from './components/Navbar';
 import EmailHeroCard from './components/EmailHeroCard';
 import InboxWorkspace from './components/InboxWorkspace';
 import { LandingContent, SiteFooter } from './components/LandingSections';
-import InfoPageView, { PAGE_META } from './components/InfoPages';
+import InfoPageView, { PAGE_META, normalizeAppPath } from './components/InfoPages';
 import ToastContainer from './components/Toast';
 import {
   CustomAliasModal,
@@ -72,20 +72,19 @@ export default function App() {
   const [legalModalState, setLegalModalState] = useState({ open: false, tab: 'privacy' });
   const [currentPath, setCurrentPath] = useState(() => {
     const p = typeof window !== 'undefined' ? window.location.pathname : '/';
-    return PAGE_META[p] ? p : '/';
+    return normalizeAppPath(p);
   });
 
   useEffect(() => {
     const onPopState = () => {
-      const p = window.location.pathname;
-      setCurrentPath(PAGE_META[p] ? p : '/');
+      setCurrentPath(normalizeAppPath(window.location.pathname));
     };
     window.addEventListener('popstate', onPopState);
     return () => window.removeEventListener('popstate', onPopState);
   }, []);
 
   const navigate = useCallback((toPath) => {
-    const target = PAGE_META[toPath] ? toPath : '/';
+    const target = normalizeAppPath(toPath);
     if (window.location.pathname !== target) {
       window.history.pushState({}, '', target);
     }
@@ -295,14 +294,19 @@ export default function App() {
     return () => clearInterval(timer);
   }, [autoRefresh, mailbox?.address, syncInbox]);
 
-  // Update browser tab title with unread count
+  // Update browser tab title dynamically for active page or unread count
   const unreadCount = messages.filter((m) => !m.seen).length;
   useEffect(() => {
+    const pageMeta = PAGE_META[currentPath];
+    if (pageMeta) {
+      document.title = `${pageMeta.title} — Verify TempMail`;
+      return;
+    }
     document.title =
       unreadCount > 0
         ? `(${unreadCount}) Verify TempMail — Instant Disposable Inbox`
         : 'Verify TempMail — Instant Disposable Email & OTP Verification Inbox';
-  }, [unreadCount]);
+  }, [unreadCount, currentPath]);
 
   // Select and fetch message detail
   const handleSelectMessage = useCallback(
@@ -419,7 +423,7 @@ export default function App() {
 
       <main className="flex-1">
         {PAGE_META[currentPath] ? (
-          <InfoPageView path={currentPath} onNavigate={navigate} />
+          <InfoPageView path={currentPath} onNavigate={navigate} domains={domains} />
         ) : (
           <>
             <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 pt-6 pb-12">

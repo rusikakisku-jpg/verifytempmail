@@ -14,6 +14,7 @@ import {
   Copy,
   Check,
   Send,
+  ExternalLink,
 } from 'lucide-react';
 
 export const PAGE_META = {
@@ -25,8 +26,8 @@ export const PAGE_META = {
   },
   '/security': {
     id: 'security',
-    title: 'Security & Zero-Logs Architecture',
-    subtitle: 'How we isolate untrusted HTML, block tracking pixels, and keep your identity private.',
+    title: 'Security & Zero-Logs',
+    subtitle: 'How we isolate untrusted HTML, block tracking pixels, and protect your identity.',
     icon: Lock,
   },
   '/api-docs': {
@@ -38,13 +39,13 @@ export const PAGE_META = {
   '/privacy': {
     id: 'privacy',
     title: 'Privacy Policy',
-    subtitle: 'Last updated: November 2026 — Clear, transparent data minimization.',
+    subtitle: 'Effective Date: November 2026 — Clear, transparent data minimization.',
     icon: ShieldCheck,
   },
   '/terms': {
     id: 'terms',
     title: 'Terms of Service',
-    subtitle: 'Rules and acceptable use guidelines for Verify TempMail.',
+    subtitle: 'Effective Date: November 2026 — Usage guidelines for Verify TempMail.',
     icon: Scale,
   },
   '/cookies': {
@@ -55,17 +56,30 @@ export const PAGE_META = {
   },
   '/abuse': {
     id: 'abuse',
-    title: 'Anti-Abuse & Acceptable Use',
-    subtitle: 'Receive-only disposable infrastructure designed strictly against spam and misuse.',
+    title: 'Anti-Abuse & DMCA Policy',
+    subtitle: 'Receive-only disposable infrastructure built strictly against spam and misuse.',
     icon: AlertTriangle,
   },
   '/contact': {
     id: 'contact',
     title: 'Contact & Support',
-    subtitle: 'Need help with custom domains, API integration, or abuse reporting?',
+    subtitle: 'Reach out for custom domain support, API questions, or abuse reporting.',
     icon: Mail,
   },
 };
+
+export function normalizeAppPath(pathname = '/') {
+  const clean = String(pathname || '/').replace(/\/+$/, '') || '/';
+  return PAGE_META[clean] ? clean : '/';
+}
+
+export function handleSpaLinkClick(e, path, onNavigate) {
+  if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) {
+    return;
+  }
+  e.preventDefault();
+  onNavigate(path);
+}
 
 function CodeSnippet({ code }) {
   const [copied, setCopied] = useState(false);
@@ -77,6 +91,7 @@ function CodeSnippet({ code }) {
   return (
     <div className="relative group rounded-xl bg-slate-950 border border-slate-800 overflow-hidden">
       <button
+        type="button"
         onClick={handleCopy}
         className="absolute top-2.5 right-2.5 inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold transition-colors"
       >
@@ -90,10 +105,13 @@ function CodeSnippet({ code }) {
   );
 }
 
-export default function InfoPageView({ path, onNavigate }) {
-  const meta = PAGE_META[path] || PAGE_META['/about'];
+export default function InfoPageView({ path, onNavigate, domains = [] }) {
+  const normalizedPath = normalizeAppPath(path);
+  const meta = PAGE_META[normalizedPath] || PAGE_META['/about'];
   const Icon = meta.icon;
   const origin = typeof window !== 'undefined' ? window.location.origin : 'https://verifytempmail.com';
+  const hostname = typeof window !== 'undefined' ? window.location.hostname : 'verifytempmail.com';
+  const sampleDomain = domains?.[0]?.domain || 'mail.verifytempmail.com';
 
   const [contactName, setContactName] = useState('');
   const [contactEmail, setContactEmail] = useState('');
@@ -115,16 +133,24 @@ export default function InfoPageView({ path, onNavigate }) {
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         {/* Breadcrumb Bar */}
         <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
-          <button
-            onClick={() => onNavigate('/')}
+          <a
+            href="/"
+            onClick={(e) => handleSpaLinkClick(e, '/', onNavigate)}
             className="inline-flex items-center gap-2 px-4 py-2 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800 text-xs sm:text-sm font-semibold text-slate-700 dark:text-slate-200 shadow-sm transition-colors"
           >
             <ArrowLeft className="w-4 h-4 text-indigo-500" />
             <span>Back to Live Inbox</span>
-          </button>
+          </a>
 
           <div className="text-xs font-medium text-slate-500 dark:text-slate-400">
-            Verify TempMail / <span className="text-slate-900 dark:text-white font-semibold">{meta.title}</span>
+            <a
+              href="/"
+              onClick={(e) => handleSpaLinkClick(e, '/', onNavigate)}
+              className="hover:text-indigo-600 dark:hover:text-indigo-400"
+            >
+              Verify TempMail
+            </a>{' '}
+            / <span className="text-slate-900 dark:text-white font-semibold">{meta.title}</span>
           </div>
         </div>
 
@@ -133,16 +159,17 @@ export default function InfoPageView({ path, onNavigate }) {
           <aside className="lg:col-span-3">
             <div className="sticky top-24 rounded-2xl border border-slate-200/90 dark:border-slate-800 bg-white dark:bg-slate-900 p-3 shadow-sm">
               <p className="px-3 py-2 text-[11px] font-bold uppercase tracking-wider text-slate-400">
-                Documentation & Legal
+                Important Pages
               </p>
               <nav className="space-y-1">
                 {Object.entries(PAGE_META).map(([route, item]) => {
                   const NavIcon = item.icon;
-                  const active = route === path;
+                  const active = route === normalizedPath;
                   return (
-                    <button
+                    <a
                       key={route}
-                      onClick={() => onNavigate(route)}
+                      href={route}
+                      onClick={(e) => handleSpaLinkClick(e, route, onNavigate)}
                       className={`w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-left text-xs sm:text-sm font-semibold transition-colors ${
                         active
                           ? 'bg-indigo-600 text-white shadow-sm'
@@ -151,7 +178,7 @@ export default function InfoPageView({ path, onNavigate }) {
                     >
                       <NavIcon className={`w-4 h-4 shrink-0 ${active ? 'text-white' : 'text-slate-400'}`} />
                       <span className="truncate">{item.title}</span>
-                    </button>
+                    </a>
                   );
                 })}
               </nav>
@@ -174,35 +201,38 @@ export default function InfoPageView({ path, onNavigate }) {
             </div>
 
             <div className="p-6 sm:p-8 space-y-6 text-sm sm:text-[15px] text-slate-600 dark:text-slate-300 leading-relaxed">
-              {path === '/about' && (
+              {normalizedPath === '/about' && (
                 <>
                   <p>
-                    <strong>Verify TempMail</strong> is a modern disposable email platform built to protect your personal inbox from spam, unwanted newsletters, data breaches, and aggressive marketing trackers.
+                    <strong>Verify TempMail</strong> ({hostname}) is a privacy-focused disposable email platform designed to keep your personal inbox safe from spam, promotional newsletters, data breaches, and hidden email tracking pixels.
+                  </p>
+                  <p>
+                    Whether you are testing software registration flows, downloading whitepapers, or signing up for online services without exposing your real identity, Verify TempMail provisions a ready-to-use inbox immediately with zero registration.
                   </p>
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2">
                     {[
                       {
-                        title: 'Built for Instant Verification',
-                        desc: 'Instead of hunting through cluttered HTML emails, Verify TempMail automatically parses 4–8 digit OTP codes and confirmation links into a 1-click copy bar.',
+                        title: 'Automatic OTP Extraction',
+                        desc: 'Scans incoming verification messages for 4–8 digit passcodes and confirmation links so you can copy them in one click.',
                       },
                       {
-                        title: 'Multi-Domain Redundancy',
-                        desc: 'Supports dedicated custom receiving domains alongside redundant cloud MX pools so emails arrive in seconds.',
+                        title: 'Multi-Domain Infrastructure',
+                        desc: 'Routes mail through active custom and cloud MX pools for fast, reliable delivery across global services.',
                       },
                       {
-                        title: 'Zero Sign-Up Friction',
-                        desc: 'No account registration, no password required, and no personal phone verification needed to start using a disposable mailbox.',
+                        title: 'Zero Registration Needed',
+                        desc: 'No personal email, password, or phone verification required. Open the site and your temporary inbox is immediately active.',
                       },
                       {
                         title: 'Strict UI Domain Isolation',
-                        desc: 'Our primary web interface domain serves exclusively the web application and never sends or receives temporary mail traffic.',
+                        desc: `The primary interface domain (${hostname}) serves only the web application and never sends or receives disposable email.`,
                       },
                     ].map((card) => (
                       <div
                         key={card.title}
                         className="p-4 rounded-2xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/60"
                       >
-                        <h3 className="font-bold text-slate-900 dark:text-white mb-1">{card.title}</h3>
+                        <h2 className="font-bold text-slate-900 dark:text-white mb-1 text-base">{card.title}</h2>
                         <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400">{card.desc}</p>
                       </div>
                     ))}
@@ -210,18 +240,18 @@ export default function InfoPageView({ path, onNavigate }) {
                 </>
               )}
 
-              {path === '/security' && (
+              {normalizedPath === '/security' && (
                 <>
                   <p>
-                    Opening unknown emails can expose your browser to tracking pixels, malicious scripts, and phishing links. Verify TempMail enforces defense-in-depth at every layer:
+                    Receiving email from untrusted senders carries privacy and browser security risks. Verify TempMail applies multiple isolation controls before displaying any message:
                   </p>
-                  <ul className="space-y-3">
+                  <ul className="space-y-3.5">
                     {[
-                      'Server-Side & Client-Side HTML Sanitization: Every incoming HTML body is scrubbed of <script>, <iframe>, <object>, <form>, javascript: URLs, and inline event handlers before rendering.',
-                      'Strict Iframe Sandboxing: Email HTML renders inside an isolated iframe sandbox so email markup can never access your localStorage tokens or parent DOM.',
-                      'External Tracking Pixel Blocker: Remote images are blocked by default ("Images Blocked" mode) so senders cannot log your IP address or open-time.',
-                      'Receive-Only Architecture: Temporary addresses cannot send outbound email, preventing spam or impersonation abuse.',
-                      'Automatic Ephemeral Expiration: Temporary messages and custom-domain mailboxes automatically expire and are purged after their TTL window.',
+                      'Dual-Layer HTML Sanitization: Incoming HTML is stripped of <script>, <iframe>, <object>, <embed>, <form>, javascript: links, and inline event handlers on both the backend and client.',
+                      'Sandboxed Message Rendering: Email bodies render inside an isolated iframe sandbox so untrusted markup cannot read localStorage or interact with the main application.',
+                      'Default Tracker Pixel Blocking: External images are blocked by default ("Trackers Blocked" mode) so senders cannot harvest your IP address or open timestamp.',
+                      'Receive-Only Architecture: Temporary addresses cannot transmit outbound mail, eliminating spam relay or spoofing risks.',
+                      'Automatic Ephemeral Expiry: Temporary mailboxes and messages expire automatically based on the configured retention TTL.',
                     ].map((item) => (
                       <li key={item} className="flex items-start gap-2.5">
                         <CheckCircle2 className="w-4 h-4 text-emerald-500 shrink-0 mt-1" />
@@ -232,90 +262,108 @@ export default function InfoPageView({ path, onNavigate }) {
                 </>
               )}
 
-              {path === '/api-docs' && (
+              {normalizedPath === '/api-docs' && (
                 <>
                   <p>
-                    Integrate Verify TempMail into your automated Playwright, Cypress, or CI pipelines using these JSON endpoints:
+                    Integrate Verify TempMail into Playwright, Cypress, Selenium, or automated QA workflows using our JSON endpoints at <code className="font-mono font-semibold">{origin}</code>:
                   </p>
                   <div className="space-y-4">
                     <div>
-                      <h3 className="font-bold text-slate-900 dark:text-white mb-2">
-                        1. Fetch Active Domains
-                      </h3>
+                      <h2 className="font-bold text-slate-900 dark:text-white mb-2 text-base">
+                        1. List Available Domains
+                      </h2>
                       <CodeSnippet code={`curl -s ${origin}/api/domains`} />
                     </div>
                     <div>
-                      <h3 className="font-bold text-slate-900 dark:text-white mb-2">
-                        2. Provision a Disposable Mailbox
-                      </h3>
+                      <h2 className="font-bold text-slate-900 dark:text-white mb-2 text-base">
+                        2. Create a Disposable Mailbox
+                      </h2>
                       <CodeSnippet
-                        code={`curl -X POST ${origin}/api/mailbox/create \\\n  -H "Content-Type: application/json" \\\n  -d '{"username": "qa.verify01"}'`}
+                        code={`curl -X POST ${origin}/api/mailbox/create \\\n  -H "Content-Type: application/json" \\\n  -d '{"username": "qa.verify01", "domain": "${sampleDomain}"}'`}
                       />
                     </div>
                     <div>
-                      <h3 className="font-bold text-slate-900 dark:text-white mb-2">
-                        3. Poll Messages & Auto-Extracted OTPs
-                      </h3>
+                      <h2 className="font-bold text-slate-900 dark:text-white mb-2 text-base">
+                        3. Fetch Messages & Extracted OTPs
+                      </h2>
                       <CodeSnippet
-                        code={`curl -X POST ${origin}/api/mailbox/messages \\\n  -H "Content-Type: application/json" \\\n  -d '{"provider":"local","address":"qa.verify01@yourdomain.com","token":"..."}'`}
+                        code={`curl -X POST ${origin}/api/mailbox/messages \\\n  -H "Content-Type: application/json" \\\n  -d '{"provider":"local","address":"qa.verify01@${sampleDomain}","token":"YOUR_TOKEN"}'`}
                       />
                     </div>
                     <div>
-                      <h3 className="font-bold text-slate-900 dark:text-white mb-2">
-                        4. Generate SVG QR Code
-                      </h3>
-                      <CodeSnippet code={`curl -s "${origin}/api/qr?text=qa.verify01@yourdomain.com"`} />
+                      <h2 className="font-bold text-slate-900 dark:text-white mb-2 text-base">
+                        4. Read Full Sanitized Message
+                      </h2>
+                      <CodeSnippet
+                        code={`curl -X POST ${origin}/api/mailbox/message \\\n  -H "Content-Type: application/json" \\\n  -d '{"provider":"local","address":"qa.verify01@${sampleDomain}","token":"YOUR_TOKEN","messageId":"MSG_ID","blockImages":true}'`}
+                      />
                     </div>
                   </div>
                 </>
               )}
 
-              {path === '/privacy' && (
+              {normalizedPath === '/privacy' && (
                 <>
-                  <h2 className="text-lg font-bold text-slate-900 dark:text-white">1. Information We Do Not Collect</h2>
+                  <h2 className="text-lg font-bold text-slate-900 dark:text-white">1. Overview</h2>
                   <p>
-                    Verify TempMail does not require registration and does not collect your real name, primary email address, phone number, or payment information.
+                    Verify TempMail (&ldquo;we&rdquo;, &ldquo;our&rdquo;, or &ldquo;the Service&rdquo;) respects your privacy. This Privacy Policy explains what limited technical data is processed when you visit {hostname} and how temporary email data is handled.
                   </p>
-                  <h2 className="text-lg font-bold text-slate-900 dark:text-white">2. Temporary Email Data & Retention</h2>
+                  <h2 className="text-lg font-bold text-slate-900 dark:text-white">2. No Account or Personal Identifiers</h2>
                   <p>
-                    Messages delivered to your temporary address are stored strictly to display your inbox and automatically expire based on the active retention TTL (default 60 minutes for managed domains). Deleted messages are purged immediately.
+                    We do not require account registration and never ask for your name, personal email address, phone number, or billing details.
                   </p>
-                  <h2 className="text-lg font-bold text-slate-900 dark:text-white">3. Browser Local Storage</h2>
+                  <h2 className="text-lg font-bold text-slate-900 dark:text-white">3. Ephemeral Message Storage</h2>
                   <p>
-                    Your active mailbox address, session token, recent mailbox vault, theme preference, and sound alert setting are saved locally inside your browser&apos;s <code className="font-mono">localStorage</code> so you can refresh without losing your inbox.
+                    Emails delivered to temporary addresses are stored strictly for the duration needed to display them in your inbox and are automatically purged after their expiration window (default 60 minutes for managed domains). You may also delete individual messages or burn your inbox at any time.
                   </p>
-                  <h2 className="text-lg font-bold text-slate-900 dark:text-white">4. Third-Party Cloud Pools</h2>
+                  <h2 className="text-lg font-bold text-slate-900 dark:text-white">4. Local Browser Storage</h2>
                   <p>
-                    When you choose an external cloud pool domain (such as Mail.tm or GuerrillaMail), email delivery and retention on that address are also governed by the respective upstream provider&apos;s infrastructure.
+                    Your active disposable mailbox session, local vault history (up to 10 recent addresses), theme choice, and sound preference are stored locally on your device via <code className="font-mono">localStorage</code>. Clearing your browser storage removes them permanently.
+                  </p>
+                  <h2 className="text-lg font-bold text-slate-900 dark:text-white">5. Your Privacy Rights (GDPR / CCPA)</h2>
+                  <p>
+                    Because we do not maintain user accounts or permanent personal profiles, you have direct control over your data by deleting messages in-app and clearing browser storage. For any privacy inquiries, reach us via the{' '}
+                    <a
+                      href="/contact"
+                      onClick={(e) => handleSpaLinkClick(e, '/contact', onNavigate)}
+                      className="text-indigo-600 dark:text-indigo-400 font-semibold hover:underline"
+                    >
+                      Contact & Support
+                    </a>{' '}
+                    page.
                   </p>
                 </>
               )}
 
-              {path === '/terms' && (
+              {normalizedPath === '/terms' && (
                 <>
-                  <h2 className="text-lg font-bold text-slate-900 dark:text-white">1. Intended Purpose</h2>
+                  <h2 className="text-lg font-bold text-slate-900 dark:text-white">1. Acceptance of Terms</h2>
                   <p>
-                    Verify TempMail provides temporary, disposable email addresses for software QA testing, protecting personal privacy during online sign-ups, and avoiding marketing spam.
+                    By accessing or using Verify TempMail ({hostname}), you agree to comply with these Terms of Service and all applicable laws.
                   </p>
-                  <h2 className="text-lg font-bold text-slate-900 dark:text-white">2. No Permanent Storage Guarantee</h2>
+                  <h2 className="text-lg font-bold text-slate-900 dark:text-white">2. Permitted Use</h2>
                   <p>
-                    Disposable mailboxes are ephemeral by design. Never use a temporary email address for banking, healthcare, government portals, legal documents, or accounts requiring long-term password recovery.
+                    Verify TempMail is intended for protecting personal privacy during online registrations, evaluating trials, and conducting legitimate software QA testing.
                   </p>
-                  <h2 className="text-lg font-bold text-slate-900 dark:text-white">3. Prohibited Conduct</h2>
+                  <h2 className="text-lg font-bold text-slate-900 dark:text-white">3. No Permanent Recovery Guarantee</h2>
                   <p>
-                    You agree not to use Verify TempMail for fraud, harassment, phishing, automated credential stuffing, or any unlawful activity. We reserve the right to block abusive traffic and purge violating mailboxes.
+                    Temporary email addresses are short-lived and may expire or become inaccessible at any time. Do not use disposable addresses for banking, financial services, healthcare portals, government records, or permanent account recovery.
                   </p>
-                  <h2 className="text-lg font-bold text-slate-900 dark:text-white">4. Disclaimer of Warranty</h2>
+                  <h2 className="text-lg font-bold text-slate-900 dark:text-white">4. Prohibited Activities</h2>
                   <p>
-                    The service is provided &ldquo;as is&rdquo; without warranties of uninterrupted delivery or permanent retention.
+                    You must not use the Service for fraud, phishing, harassment, malware distribution, or high-volume automated abuse. Access may be restricted without notice if abusive behavior is detected.
+                  </p>
+                  <h2 className="text-lg font-bold text-slate-900 dark:text-white">5. Limitation of Liability</h2>
+                  <p>
+                    The Service is provided on an &ldquo;as is&rdquo; and &ldquo;as available&rdquo; basis without warranties of continuous uptime or permanent message retention.
                   </p>
                 </>
               )}
 
-              {path === '/cookies' && (
+              {normalizedPath === '/cookies' && (
                 <>
                   <p>
-                    Verify TempMail uses <strong>zero advertising, analytics, or cross-site tracking cookies</strong>. We only use essential browser storage to make the app work reliably:
+                    Verify TempMail uses <strong>zero advertising, behavioral, or cross-site tracking cookies</strong>. We only use essential browser storage required for core functionality:
                   </p>
                   <div className="overflow-x-auto rounded-xl border border-slate-200 dark:border-slate-800">
                     <table className="w-full text-left text-xs sm:text-sm">
@@ -330,12 +378,12 @@ export default function InfoPageView({ path, onNavigate }) {
                         <tr>
                           <td className="px-4 py-3 font-mono">vtm_theme</td>
                           <td className="px-4 py-3">localStorage</td>
-                          <td className="px-4 py-3">Remembers Light or Dark theme preference.</td>
+                          <td className="px-4 py-3">Saves your Light or Dark theme selection.</td>
                         </tr>
                         <tr>
                           <td className="px-4 py-3 font-mono">vtm_sound</td>
                           <td className="px-4 py-3">localStorage</td>
-                          <td className="px-4 py-3">Remembers whether new-mail chime alerts are enabled.</td>
+                          <td className="px-4 py-3">Saves your new-email sound alert toggle.</td>
                         </tr>
                         <tr>
                           <td className="px-4 py-3 font-mono">vtm_active_mailbox_v1</td>
@@ -358,17 +406,17 @@ export default function InfoPageView({ path, onNavigate }) {
                 </>
               )}
 
-              {path === '/abuse' && (
+              {normalizedPath === '/abuse' && (
                 <>
                   <p>
-                    Verify TempMail maintains a strict anti-abuse stance so legitimate users and developers enjoy high deliverability and safe verification:
+                    Verify TempMail operates a strict anti-abuse and DMCA compliance policy:
                   </p>
                   <ul className="space-y-3">
                     {[
-                      'Receive-Only Architecture: Users cannot send emails from Verify TempMail, eliminating outbound spam, spoofing, or phishing transmission.',
-                      'No Main-Domain Mail Processing: The primary web interface domain rejects all inbound SMTP / API mailbox creation.',
-                      'Automated Expiry: All temporary messages are automatically deleted after their configured retention window.',
-                      'Abuse & Takedown Reports: If you believe a disposable domain or message violates applicable law, please report the exact recipient address and timestamp via our Contact page.',
+                      'Receive-Only Architecture: Users cannot send emails from any disposable address on Verify TempMail, preventing outbound spam or phishing campaigns.',
+                      'Primary Domain Isolation: The main website domain does not accept inbound or outbound temporary email traffic.',
+                      'Automatic Purge: All disposable mailboxes and incoming messages expire automatically after their retention window.',
+                      'Reporting Abuse or DMCA Notices: Send the affected disposable address, timestamp, and relevant details via our Contact page so administrators can inspect and purge violating records immediately.',
                     ].map((item) => (
                       <li key={item} className="flex items-start gap-2.5">
                         <FileText className="w-4 h-4 text-indigo-500 shrink-0 mt-1" />
@@ -379,26 +427,50 @@ export default function InfoPageView({ path, onNavigate }) {
                 </>
               )}
 
-              {path === '/contact' && (
+              {normalizedPath === '/contact' && (
                 <>
                   <p>
-                    Have questions about custom domain routing, developer API usage, or abuse reporting? Send us a message below:
+                    Have questions regarding API integration, custom MX domains, privacy requests, or abuse reporting? Use the form below or reach out directly.
                   </p>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <div className="p-4 rounded-2xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/60">
+                      <p className="text-xs font-bold uppercase tracking-wider text-slate-400">General & Technical Support</p>
+                      <a
+                        href={`mailto:support@${hostname}`}
+                        className="mt-1 inline-flex items-center gap-1.5 font-mono text-sm font-bold text-indigo-600 dark:text-indigo-400 hover:underline"
+                      >
+                        support@{hostname}
+                        <ExternalLink className="w-3.5 h-3.5" />
+                      </a>
+                    </div>
+                    <div className="p-4 rounded-2xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/60">
+                      <p className="text-xs font-bold uppercase tracking-wider text-slate-400">Abuse & Security Reports</p>
+                      <a
+                        href={`mailto:abuse@${hostname}`}
+                        className="mt-1 inline-flex items-center gap-1.5 font-mono text-sm font-bold text-indigo-600 dark:text-indigo-400 hover:underline"
+                      >
+                        abuse@{hostname}
+                        <ExternalLink className="w-3.5 h-3.5" />
+                      </a>
+                    </div>
+                  </div>
 
                   {ticketId ? (
                     <div className="p-5 rounded-2xl bg-emerald-50 dark:bg-emerald-500/10 border border-emerald-200 dark:border-emerald-500/30 text-emerald-800 dark:text-emerald-200 space-y-2">
                       <div className="flex items-center gap-2 font-bold text-base">
                         <CheckCircle2 className="w-5 h-5 text-emerald-500" />
-                        Inquiry Recorded ({ticketId})
+                        Inquiry Prepared ({ticketId})
                       </div>
                       <p className="text-xs sm:text-sm">
-                        Thank you! Your reference ID is <span className="font-mono font-bold">{ticketId}</span>. For urgent domain or abuse matters, keep this reference ID handy.
+                        Your reference ID is <span className="font-mono font-bold">{ticketId}</span>. For direct email follow-up, please also write to <span className="font-mono font-semibold">support@{hostname}</span> with this reference ID.
                       </p>
                       <button
+                        type="button"
                         onClick={() => setTicketId('')}
                         className="mt-2 px-3.5 py-1.5 rounded-lg bg-emerald-600 text-white text-xs font-semibold"
                       >
-                        Send Another Message
+                        Send Another Inquiry
                       </button>
                     </div>
                   ) : (

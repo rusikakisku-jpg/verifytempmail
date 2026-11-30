@@ -10,6 +10,7 @@ import {
   Menu,
   X,
 } from 'lucide-react';
+import { handleSpaLinkClick } from './InfoPages';
 
 export default function Navbar({
   theme,
@@ -84,8 +85,9 @@ export default function Navbar({
           >
             Features
           </a>
-          <button
-            onClick={() => onNavigate('/security')}
+          <a
+            href="/security"
+            onClick={(e) => handleSpaLinkClick(e, '/security', onNavigate)}
             className={`px-3 py-1.5 rounded-lg transition-colors ${
               currentPath === '/security'
                 ? 'bg-white dark:bg-slate-800 text-indigo-600 dark:text-indigo-400 shadow-sm'
@@ -93,9 +95,10 @@ export default function Navbar({
             }`}
           >
             Security
-          </button>
-          <button
-            onClick={() => onNavigate('/api-docs')}
+          </a>
+          <a
+            href="/api-docs"
+            onClick={(e) => handleSpaLinkClick(e, '/api-docs', onNavigate)}
             className={`px-3 py-1.5 rounded-lg transition-colors ${
               currentPath === '/api-docs'
                 ? 'bg-white dark:bg-slate-800 text-indigo-600 dark:text-indigo-400 shadow-sm'
@@ -103,7 +106,7 @@ export default function Navbar({
             }`}
           >
             API Docs
-          </button>
+          </a>
         </nav>
 
         {/* Right Controls */}
@@ -181,33 +184,36 @@ export default function Navbar({
           >
             Features
           </a>
-          <button
-            onClick={() => {
+          <a
+            href="/security"
+            onClick={(e) => {
               setMobileMenuOpen(false);
-              onNavigate('/security');
+              handleSpaLinkClick(e, '/security', onNavigate);
             }}
-            className="w-full text-left px-3 py-2 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-900"
+            className="block px-3 py-2 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-900"
           >
             Security & Zero-Logs
-          </button>
-          <button
-            onClick={() => {
+          </a>
+          <a
+            href="/api-docs"
+            onClick={(e) => {
               setMobileMenuOpen(false);
-              onNavigate('/api-docs');
+              handleSpaLinkClick(e, '/api-docs', onNavigate);
             }}
-            className="w-full text-left px-3 py-2 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-900"
+            className="block px-3 py-2 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-900"
           >
             Developer API Docs
-          </button>
-          <button
-            onClick={() => {
+          </a>
+          <a
+            href="/contact"
+            onClick={(e) => {
               setMobileMenuOpen(false);
-              onNavigate('/contact');
+              handleSpaLinkClick(e, '/contact', onNavigate);
             }}
-            className="w-full text-left px-3 py-2 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-900"
+            className="block px-3 py-2 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-900"
           >
             Contact & Support
-          </button>
+          </a>
         </div>
       )}
     </header>
