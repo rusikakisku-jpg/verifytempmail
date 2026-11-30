@@ -769,51 +769,62 @@ export default {
 
   // Cloudflare Email Routing Inbound Handler
   async email(message, env, ctx) {
-    const rawTo = String(message.to || '').trim();
-    const angleMatch = rawTo.match(/<([^>]+)>/);
-    const recipient = (angleMatch ? angleMatch[1] : rawTo).toLowerCase().trim();
-    const domain = recipient.split('@')[1] || '';
+    try {
+      const rawTo = String(message.to || '').trim();
+      const angleMatch = rawTo.match(/<([^>]+)>/);
+      const recipient = (angleMatch ? angleMatch[1] : rawTo).toLowerCase().trim();
+      const domain = recipient.split('@')[1] || '';
 
-    const settings = await getSettings(env.DB, env);
-    if (!domain || isMainDomainCheck(domain, settings.mainDomain)) {
-      message.setReject('Main website domain does not accept temporary email.');
-      return;
+      console.log('[EmailWorker] Inbound for:', recipient, 'from:', message.from);
+
+      const settings = await getSettings(env.DB, env);
+      if (!domain || isMainDomainCheck(domain, settings.mainDomain)) {
+        console.warn('[EmailWorker] Rejected main domain:', domain);
+        message.setReject('Main website domain does not accept temporary email.');
+        return;
+      }
+
+      const activeDomains = await getActiveCustomDomains(env.DB, env);
+      if (!activeDomains.some((d) => d.domain === domain)) {
+        console.warn('[EmailWorker] Rejected unconfigured domain:', domain);
+        message.setReject(`Domain ${domain} is not configured as an active temp mail domain.`);
+        return;
+      }
+
+      const rawBuf = await new Response(message.raw).arrayBuffer();
+      const rawText = new TextDecoder().decode(rawBuf).slice(0, 150000);
+      const parsed = await PostalMime.parse(rawBuf);
+
+      const MAX_ATT_BYTES = 512 * 1024;
+      const attachments = (parsed.attachments || []).slice(0, 5).map((att) => {
+        const size = att.content ? att.content.byteLength : 0;
+        return {
+          filename: att.filename || 'attachment',
+          contentType: att.mimeType || 'application/octet-stream',
+          size,
+          contentBase64: att.content && size <= MAX_ATT_BYTES ? uint8ToBase64(att.content) : '',
+        };
+      });
+
+      await addMessage(env.DB, env, recipient, {
+        provider: 'local',
+        source: 'cf-email-routing',
+        from: {
+          name: parsed.from?.name || '',
+          address: parsed.from?.address || message.from || 'unknown@sender',
+        },
+        subject: parsed.subject || '(No Subject)',
+        text: (parsed.text || '').slice(0, 150000),
+        html: (parsed.html || '').slice(0, 350000),
+        rawSource: rawText,
+        attachments,
+      });
+
+      console.log('[EmailWorker] Saved message in D1 for:', recipient);
+    } catch (err) {
+      console.error('[EmailWorker] Failed:', err?.stack || err?.message || err);
+      message.setReject('Temporary error processing incoming message.');
     }
-
-    const activeDomains = await getActiveCustomDomains(env.DB, env);
-    if (!activeDomains.some((d) => d.domain === domain)) {
-      message.setReject(`Domain ${domain} is not configured as an active temp mail domain.`);
-      return;
-    }
-
-    const rawBuf = await new Response(message.raw).arrayBuffer();
-    const rawText = new TextDecoder().decode(rawBuf).slice(0, 250000);
-    const parsed = await PostalMime.parse(rawBuf);
-
-    const MAX_ATT_BYTES = 512 * 1024;
-    const attachments = (parsed.attachments || []).slice(0, 5).map((att) => {
-      const size = att.content ? att.content.byteLength : 0;
-      return {
-        filename: att.filename || 'attachment',
-        contentType: att.mimeType || 'application/octet-stream',
-        size,
-        contentBase64: att.content && size <= MAX_ATT_BYTES ? uint8ToBase64(att.content) : '',
-      };
-    });
-
-    await addMessage(env.DB, env, recipient, {
-      provider: 'local',
-      source: 'cf-email-routing',
-      from: {
-        name: parsed.from?.name || '',
-        address: parsed.from?.address || message.from || 'unknown@sender',
-      },
-      subject: parsed.subject || '(No Subject)',
-      text: parsed.text || '',
-      html: parsed.html || '',
-      rawSource: rawText,
-      attachments,
-    });
   },
 
   // Hourly cleanup of expired D1 records
