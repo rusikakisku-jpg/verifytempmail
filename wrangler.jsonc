@@ -1,6 +1,6 @@
 {
   "$schema": "node_modules/wrangler/config-schema.json",
-  "name": "verify-tempmail",
+  "name": "verifytempmail",
   "main": "worker/index.js",
   "compatibility_date": "2025-02-01",
   "assets": {
@@ -13,7 +13,7 @@
     {
       "binding": "DB",
       "database_name": "verify-tempmail-db",
-      "database_id": "REPLACE_WITH_YOUR_D1_DATABASE_ID"
+      "database_id": "47d35ae2-6f87-4cdb-b694-02bc20a27b73"
     }
   ],
   "triggers": {
