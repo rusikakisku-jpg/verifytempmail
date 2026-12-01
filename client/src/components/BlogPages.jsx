@@ -1,21 +1,16 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import DOMPurify from 'dompurify';
 import {
-  ArrowLeft,
   Calendar,
   Clock,
-  ArrowRight,
   BookOpen,
-  Tag,
   Share2,
   Check,
   CheckCircle2,
   Lightbulb,
-  User,
   Search,
-  Sparkles,
-  List,
-  ShieldCheck,
+  Mail,
+  Send,
 } from 'lucide-react';
 import { handleSpaLinkClick } from './InfoPages';
 import { fetchBlogs, fetchBlogBySlug } from '../utils/api';
@@ -28,7 +23,7 @@ export const BLOG_POSTS = [
       'Every time you enter your personal email on an unfamiliar website, it risks being sold or leaked. Learn how disposable addresses isolate your real identity.',
     category: 'Privacy',
     readTime: '5 min read',
-    date: 'November 24, 2026',
+    date: '2026-11-24',
     publishedAt: '2026-11-24T10:00:00.000Z',
     featured: true,
     author: 'Mangal',
@@ -72,7 +67,7 @@ export const BLOG_POSTS = [
       'Hidden 1x1 remote images reveal your IP address, device type, and exact open time. Discover how invisible email tracking works and how to avoid it.',
     category: 'Security',
     readTime: '6 min read',
-    date: 'November 18, 2026',
+    date: '2026-11-18',
     publishedAt: '2026-11-18T10:00:00.000Z',
     author: 'Mangal',
     sections: [
@@ -97,7 +92,7 @@ export const BLOG_POSTS = [
       'Stop digging through long HTML marketing templates to find a 6-digit code. See how instant OTP parsing surfaces codes in one click.',
     category: 'Guides',
     readTime: '4 min read',
-    date: 'November 12, 2026',
+    date: '2026-11-12',
     publishedAt: '2026-11-12T10:00:00.000Z',
     author: 'Mangal',
     sections: [
@@ -116,7 +111,7 @@ export const BLOG_POSTS = [
       'Learn how QA engineers isolate test registrations, check verification flows, and validate OTP delivery across staging environments.',
     category: 'Guides',
     readTime: '5 min read',
-    date: 'November 5, 2026',
+    date: '2026-11-05',
     publishedAt: '2026-11-05T10:00:00.000Z',
     author: 'Mangal',
     sections: [
@@ -135,7 +130,7 @@ export const BLOG_POSTS = [
       'Not sure whether you need a throwaway inbox or a forwarding alias? Compare both approaches for everyday online privacy.',
     category: 'Privacy',
     readTime: '4 min read',
-    date: 'October 29, 2026',
+    date: '2026-10-29',
     publishedAt: '2026-10-29T10:00:00.000Z',
     author: 'Mangal',
     sections: [
@@ -153,59 +148,213 @@ export function getBlogPost(slug) {
   return BLOG_POSTS.find((p) => p.slug === slug) || null;
 }
 
-const CATEGORY_ACCENTS = {
-  Privacy: 'from-teal-500/20 via-emerald-500/10 to-cyan-500/15 text-teal-700 dark:text-teal-300 border-teal-500/25',
-  Security: 'from-rose-500/15 via-amber-500/10 to-orange-500/15 text-rose-700 dark:text-rose-300 border-rose-500/25',
-  Guides: 'from-indigo-500/15 via-blue-500/10 to-cyan-500/15 text-indigo-700 dark:text-indigo-300 border-indigo-500/25',
-  Updates: 'from-violet-500/15 via-purple-500/10 to-indigo-500/15 text-violet-700 dark:text-violet-300 border-violet-500/25',
-  Engineering: 'from-sky-500/15 via-cyan-500/10 to-emerald-500/15 text-sky-700 dark:text-sky-300 border-sky-500/25',
-};
-
-function formatPostDate(post) {
-  if (post.date) return post.date;
-  const raw = post.publishedAt || post.createdAt;
-  if (!raw) return 'Recent';
+function formatPortalDate(post) {
+  const raw = post?.publishedAt || post?.createdAt || post?.date;
+  if (!raw) return '2026-11-01';
+  if (/^\d{4}-\d{2}-\d{2}$/.test(String(raw))) return raw;
   try {
-    return new Date(raw).toLocaleDateString('en-US', {
-      month: 'long',
-      day: 'numeric',
-      year: 'numeric',
-    });
+    return new Date(raw).toISOString().split('T')[0];
   } catch {
-    return 'Recent';
+    return '2026-11-01';
   }
 }
 
-function buildHtmlWithHeadingIds(rawHtml = '') {
-  const clean = DOMPurify.sanitize(rawHtml || '');
-  if (typeof window === 'undefined' || !clean) {
-    return { html: clean, headings: [] };
-  }
-  try {
-    const parser = new DOMParser();
-    const doc = parser.parseFromString(clean, 'text/html');
-    const headings = [];
-    const nodes = doc.body.querySelectorAll('h2');
-    nodes.forEach((el, idx) => {
-      const text = (el.textContent || '').trim();
-      if (!text) return;
-      const slugId =
-        text
-          .toLowerCase()
-          .replace(/[^a-z0-9]+/g, '-')
-          .replace(/^-+|-+$/g, '') || `section-${idx + 1}`;
-      el.setAttribute('id', `${slugId}-${idx + 1}`);
-      headings.push({ id: `${slugId}-${idx + 1}`, text });
-    });
-    return { html: doc.body.innerHTML, headings };
-  } catch {
-    return { html: clean, headings: [] };
-  }
+function stripExcerpt(post) {
+  if (post?.excerpt) return post.excerpt;
+  return String(post?.contentHtml || '')
+    .replace(/<[^>]+>/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, 170);
+}
+
+function BlogSidebar({
+  posts = [],
+  searchQuery = '',
+  onSearchChange = null,
+  onSearchSubmit = null,
+  activeCategory = 'All',
+  onSelectCategory = null,
+  onNavigate,
+}) {
+  const [localInput, setLocalInput] = useState(searchQuery);
+
+  useEffect(() => {
+    setLocalInput(searchQuery);
+  }, [searchQuery]);
+
+  const categories = useMemo(() => {
+    const counts = new Map();
+    for (const p of posts) {
+      const cat = p.category || 'Guides';
+      counts.set(cat, (counts.get(cat) || 0) + 1);
+    }
+    return Array.from(counts.entries()).map(([name, count]) => ({ name, count }));
+  }, [posts]);
+
+  const recentPosts = posts.slice(0, 5);
+
+  const goToBlogFiltered = (queryText = '') => {
+    const q = String(queryText || '').trim();
+    const fullUrl = q ? `/blog?q=${encodeURIComponent(q)}` : '/blog';
+    if (typeof window !== 'undefined') {
+      window.history.pushState({}, '', fullUrl);
+    }
+    onNavigate?.('/blog');
+  };
+
+  const handleSubmit = (e) => {
+    e.preventDefault();
+    if (onSearchSubmit) {
+      onSearchSubmit(localInput);
+    } else {
+      goToBlogFiltered(localInput);
+    }
+  };
+
+  return (
+    <aside className="space-y-7">
+      {/* Top Gradient CTA Button */}
+      <div>
+        <a
+          href="/"
+          onClick={(e) => handleSpaLinkClick(e, '/', onNavigate)}
+          className="flex items-center justify-center gap-2.5 w-full py-3.5 px-5 rounded-lg bg-gradient-to-br from-blue-600 to-blue-700 hover:from-blue-700 hover:to-blue-800 text-white text-[15px] font-bold shadow-[0_4px_12px_rgba(37,99,235,0.25)] transition-all"
+        >
+          <Mail className="w-5 h-5" />
+          <span>Open Instant Temp Inbox</span>
+        </a>
+      </div>
+
+      {/* Search Widget */}
+      <div>
+        <h3 className="text-[15px] font-extrabold text-slate-900 dark:text-white mb-3.5">
+          Search
+        </h3>
+        <form onSubmit={handleSubmit} className="flex gap-2">
+          <input
+            type="search"
+            value={localInput}
+            onChange={(e) => {
+              setLocalInput(e.target.value);
+              if (onSearchChange) onSearchChange(e.target.value);
+            }}
+            placeholder="Search articles..."
+            className="flex-1 min-w-0 px-3.5 py-2.5 rounded-md border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-[13px] text-slate-900 dark:text-white placeholder:text-slate-400 outline-none focus:border-blue-600"
+          />
+          <button
+            type="submit"
+            aria-label="Submit Search"
+            className="px-4 py-2.5 rounded-md bg-blue-600 hover:bg-blue-700 text-white text-[13px] font-bold flex items-center justify-center shrink-0 transition-colors"
+          >
+            <Search className="w-4 h-4" />
+          </button>
+        </form>
+      </div>
+
+      {/* Categories Widget */}
+      {categories.length > 0 && (
+        <div>
+          <h3 className="text-[15px] font-extrabold text-slate-900 dark:text-white mb-3">
+            Categories
+          </h3>
+          <ul className="divide-y divide-slate-100 dark:divide-slate-800">
+            <li className="py-2 flex items-center justify-between">
+              <button
+                type="button"
+                onClick={() => {
+                  if (onSelectCategory) onSelectCategory('All');
+                  else onNavigate?.('/blog');
+                }}
+                className={`text-[13px] font-semibold transition-colors ${
+                  activeCategory === 'All'
+                    ? 'text-blue-600 dark:text-blue-400'
+                    : 'text-slate-700 dark:text-slate-300 hover:text-blue-600'
+                }`}
+              >
+                All Articles
+              </button>
+              <span className="text-xs font-mono text-slate-400">{posts.length}</span>
+            </li>
+            {categories.map((cat) => (
+              <li key={cat.name} className="py-2 flex items-center justify-between">
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (onSelectCategory) onSelectCategory(cat.name);
+                    else goToBlogFiltered(cat.name);
+                  }}
+                  className={`text-[13px] font-semibold transition-colors ${
+                    activeCategory === cat.name
+                      ? 'text-blue-600 dark:text-blue-400'
+                      : 'text-slate-700 dark:text-slate-300 hover:text-blue-600'
+                  }`}
+                >
+                  {cat.name}
+                </button>
+                <span className="text-xs font-mono text-slate-400">{cat.count}</span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+
+      {/* Recent Posts Widget */}
+      {recentPosts.length > 0 && (
+        <div>
+          <h3 className="text-[15px] font-extrabold text-slate-900 dark:text-white mb-4">
+            Recent Posts
+          </h3>
+          <ul className="flex flex-col gap-3.5">
+            {recentPosts.map((rp) => (
+              <li key={rp.slug} className="flex items-center gap-3">
+                <a
+                  href={`/blog/${rp.slug}`}
+                  onClick={(e) => handleSpaLinkClick(e, `/blog/${rp.slug}`, onNavigate)}
+                  className="shrink-0 block"
+                >
+                  {rp.coverImage ? (
+                    <img
+                      src={rp.coverImage}
+                      alt={rp.title}
+                      loading="lazy"
+                      className="w-20 h-[55px] object-cover rounded border border-slate-200 dark:border-slate-700"
+                    />
+                  ) : (
+                    <div className="w-20 h-[55px] rounded border border-blue-200/80 dark:border-slate-700 bg-gradient-to-br from-blue-50 to-slate-100 dark:from-slate-800 dark:to-slate-900 flex items-center justify-center text-blue-600 dark:text-blue-400">
+                      <BookOpen className="w-5 h-5" />
+                    </div>
+                  )}
+                </a>
+                <div className="min-w-0 flex-1">
+                  <a
+                    href={`/blog/${rp.slug}`}
+                    onClick={(e) => handleSpaLinkClick(e, `/blog/${rp.slug}`, onNavigate)}
+                    className="block text-[13px] font-bold text-slate-900 dark:text-slate-100 hover:text-blue-600 dark:hover:text-blue-400 leading-snug line-clamp-2 transition-colors"
+                  >
+                    {rp.title}
+                  </a>
+                  <span className="block text-[11px] text-slate-400 mt-1">
+                    {formatPortalDate(rp)}
+                  </span>
+                </div>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+    </aside>
+  );
 }
 
 export function BlogIndexPage({ onNavigate }) {
   const [posts, setPosts] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [searchQuery, setSearchQuery] = useState(() => {
+    if (typeof window === 'undefined') return '';
+    return new URLSearchParams(window.location.search).get('q') || '';
+  });
+  const [activeCategory, setActiveCategory] = useState('All');
 
   useEffect(() => {
     let mounted = true;
@@ -226,101 +375,173 @@ export function BlogIndexPage({ onNavigate }) {
     };
   }, []);
 
+  const filtered = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    return posts.filter((p) => {
+      if (activeCategory !== 'All' && (p.category || 'Guides') !== activeCategory) {
+        return false;
+      }
+      if (!q) return true;
+      return (
+        (p.title || '').toLowerCase().includes(q) ||
+        stripExcerpt(p).toLowerCase().includes(q) ||
+        (p.category || '').toLowerCase().includes(q)
+      );
+    });
+  }, [posts, activeCategory, searchQuery]);
+
   return (
-    <section className="py-8 sm:py-12">
-      <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8">
-        {/* Breadcrumb */}
-        <nav
-          aria-label="Breadcrumb"
-          className="mb-6 flex items-center gap-2 text-xs sm:text-sm font-medium text-slate-500 dark:text-slate-400"
-        >
-          <a
-            href="/"
-            onClick={(e) => handleSpaLinkClick(e, '/', onNavigate)}
-            className="hover:text-indigo-600 dark:hover:text-indigo-400 transition-colors"
-          >
-            Home
-          </a>
-          <span className="text-slate-300 dark:text-slate-700">/</span>
-          <span className="font-bold text-slate-900 dark:text-white">Blog</span>
-        </nav>
-
-        {/* Clean Divided Editorial List View */}
-        {loading && posts.length === 0 ? (
-          <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 divide-y divide-slate-100 dark:divide-slate-800 overflow-hidden">
-            {[1, 2, 3, 4].map((n) => (
-              <div key={n} className="p-6 h-28 animate-pulse" />
-            ))}
-          </div>
-        ) : posts.length === 0 ? (
-          <div className="rounded-2xl border border-dashed border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 p-12 text-center">
-            <BookOpen className="w-9 h-9 text-slate-400 mx-auto mb-3" />
-            <p className="font-bold text-slate-700 dark:text-slate-200">No articles published yet</p>
-            <p className="text-xs text-slate-400 mt-1">
-              Check back soon for new guides and privacy updates.
-            </p>
-          </div>
-        ) : (
-          <div className="rounded-2xl border border-slate-200/90 dark:border-slate-800 bg-white dark:bg-slate-900 divide-y divide-slate-100 dark:divide-slate-800/80 shadow-sm overflow-hidden">
-            {posts.map((post) => (
+    <section className="py-4 sm:py-6 pb-12">
+      <div className="w-[min(96%,1160px)] mx-auto bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl px-4 py-5 sm:px-6 sm:py-7 shadow-[0_1px_4px_rgba(0,0,0,0.04)]">
+        <div className="grid grid-cols-1 lg:grid-cols-[1fr_320px] gap-8 items-start">
+          {/* Main Left Column */}
+          <div className="min-w-0">
+            {/* Breadcrumb: Home / Blog */}
+            <nav
+              aria-label="Breadcrumb"
+              className="mb-4 flex items-center gap-2 text-xs font-semibold text-slate-500 dark:text-slate-400"
+            >
               <a
-                key={post.slug}
-                href={`/blog/${post.slug}`}
-                onClick={(e) => handleSpaLinkClick(e, `/blog/${post.slug}`, onNavigate)}
-                className="group p-5 sm:p-6 flex items-center justify-between gap-4 sm:gap-6 hover:bg-slate-50/80 dark:hover:bg-slate-800/40 transition-colors"
+                href="/"
+                onClick={(e) => handleSpaLinkClick(e, '/', onNavigate)}
+                className="hover:text-blue-600 dark:hover:text-blue-400 transition-colors"
               >
-                <div className="flex items-start gap-4 sm:gap-5 min-w-0 flex-1">
-                  {post.coverImage && (
-                    <img
-                      src={post.coverImage}
-                      alt={post.title}
-                      className="w-20 h-16 sm:w-28 sm:h-20 rounded-xl object-cover border border-slate-200 dark:border-slate-700 shrink-0 mt-0.5"
-                    />
-                  )}
-
-                  <div className="min-w-0 flex-1 space-y-1.5">
-                    <div className="flex flex-wrap items-center gap-2 text-[11px] sm:text-xs">
-                      {post.featured && (
-                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-amber-400/20 text-amber-700 dark:text-amber-300 font-bold uppercase">
-                          <Sparkles className="w-3 h-3" /> Featured
-                        </span>
-                      )}
-                      <span className="px-2 py-0.5 rounded-md bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 font-bold">
-                        {post.category}
-                      </span>
-                      <span className="text-slate-400 flex items-center gap-1">
-                        <Calendar className="w-3 h-3" />
-                        {formatPostDate(post)}
-                      </span>
-                      <span className="text-slate-400 flex items-center gap-1">
-                        <Clock className="w-3 h-3" />
-                        {post.readTime}
-                      </span>
-                      <span className="text-slate-400 hidden sm:inline">
-                        • By <strong className="font-semibold text-slate-600 dark:text-slate-300">{post.author}</strong>
-                      </span>
-                    </div>
-
-                    <h2 className="text-base sm:text-lg font-extrabold text-slate-900 dark:text-white leading-snug group-hover:text-indigo-600 dark:group-hover:text-indigo-400 transition-colors">
-                      {post.title}
-                    </h2>
-
-                    {post.excerpt && (
-                      <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-400 leading-relaxed line-clamp-2">
-                        {post.excerpt}
-                      </p>
-                    )}
-                  </div>
-                </div>
-
-                <span className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 group-hover:bg-indigo-600 group-hover:border-indigo-600 group-hover:text-white text-xs font-bold text-slate-700 dark:text-slate-200 shrink-0 transition-colors">
-                  <span className="hidden sm:inline">Read</span>
-                  <ArrowRight className="w-3.5 h-3.5" />
-                </span>
+                Home
               </a>
-            ))}
+              <span>/</span>
+              <span className="font-bold text-slate-900 dark:text-white">Blog</span>
+            </nav>
+
+            {/* Section Header Bar (blue accent vertical bar matching portal layout) */}
+            <div className="mb-6 pb-2.5 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-3">
+              <h1 className="text-[17px] sm:text-lg font-extrabold text-slate-900 dark:text-white flex items-center gap-2.5">
+                <span className="inline-block w-1 h-[18px] rounded-sm bg-blue-600 shrink-0" />
+                <span>
+                  {activeCategory !== 'All'
+                    ? `${activeCategory} Articles`
+                    : searchQuery.trim()
+                    ? `Search: "${searchQuery.trim()}"`
+                    : 'Latest Articles & Guides'}
+                </span>
+              </h1>
+              {(activeCategory !== 'All' || searchQuery.trim()) && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setActiveCategory('All');
+                    setSearchQuery('');
+                  }}
+                  className="text-xs font-bold text-blue-600 dark:text-blue-400 hover:underline shrink-0"
+                >
+                  Reset Filter
+                </button>
+              )}
+            </div>
+
+            {/* Article Entries List */}
+            {loading && posts.length === 0 ? (
+              <div className="flex flex-col gap-7">
+                {[1, 2, 3].map((n) => (
+                  <div
+                    key={n}
+                    className="h-44 rounded-lg bg-slate-100 dark:bg-slate-800/60 animate-pulse"
+                  />
+                ))}
+              </div>
+            ) : filtered.length === 0 ? (
+              <div className="py-12 text-center border border-dashed border-slate-200 dark:border-slate-800 rounded-lg">
+                <BookOpen className="w-8 h-8 text-slate-400 mx-auto mb-2" />
+                <p className="text-sm font-bold text-slate-700 dark:text-slate-200">
+                  No matching articles found
+                </p>
+                <p className="text-xs text-slate-400 mt-1">
+                  Try clearing your search or selecting another category.
+                </p>
+              </div>
+            ) : (
+              <div className="flex flex-col gap-7">
+                {filtered.map((post) => (
+                  <article
+                    key={post.slug}
+                    className="flex flex-col gap-3.5 pb-6 border-b border-slate-200 dark:border-slate-800 last:border-b-0 last:pb-0"
+                  >
+                    {post.coverImage && (
+                      <a
+                        href={`/blog/${post.slug}`}
+                        onClick={(e) => handleSpaLinkClick(e, `/blog/${post.slug}`, onNavigate)}
+                        className="block w-full overflow-hidden rounded-lg bg-slate-100 dark:bg-slate-950"
+                      >
+                        <img
+                          src={post.coverImage}
+                          alt={post.title}
+                          loading="lazy"
+                          className="w-full max-h-[340px] object-cover rounded-lg block"
+                        />
+                      </a>
+                    )}
+
+                    <div>
+                      <div className="mb-1.5 flex items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() => setActiveCategory(post.category || 'Guides')}
+                          className="text-blue-600 dark:text-blue-400 text-xs font-bold uppercase tracking-wider hover:underline"
+                        >
+                          {post.category || 'Guides'}
+                        </button>
+                      </div>
+
+                      <h2 className="text-lg sm:text-xl font-extrabold text-slate-900 dark:text-white leading-snug mb-1.5">
+                        <a
+                          href={`/blog/${post.slug}`}
+                          onClick={(e) => handleSpaLinkClick(e, `/blog/${post.slug}`, onNavigate)}
+                          className="hover:text-blue-600 dark:hover:text-blue-400 transition-colors"
+                        >
+                          {post.title}
+                        </a>
+                      </h2>
+
+                      <div className="flex flex-wrap items-center gap-3 text-xs text-slate-500 dark:text-slate-400 mb-2.5">
+                        <span>by {post.author || 'Mangal'}</span>
+                        <span className="inline-flex items-center gap-1">
+                          <Calendar className="w-3.5 h-3.5" />
+                          {formatPortalDate(post)}
+                        </span>
+                        <span className="inline-flex items-center gap-1">
+                          <Clock className="w-3.5 h-3.5" />
+                          {post.readTime}
+                        </span>
+                      </div>
+
+                      <p className="text-sm text-slate-600 dark:text-slate-400 leading-relaxed line-clamp-2 mb-3">
+                        {stripExcerpt(post)}
+                      </p>
+
+                      <a
+                        href={`/blog/${post.slug}`}
+                        onClick={(e) => handleSpaLinkClick(e, `/blog/${post.slug}`, onNavigate)}
+                        className="inline-block text-xs font-bold text-blue-600 dark:text-blue-400 hover:underline"
+                      >
+                        Read More →
+                      </a>
+                    </div>
+                  </article>
+                ))}
+              </div>
+            )}
           </div>
-        )}
+
+          {/* Right Sidebar */}
+          <BlogSidebar
+            posts={posts}
+            searchQuery={searchQuery}
+            onSearchChange={setSearchQuery}
+            onSearchSubmit={(val) => setSearchQuery(val)}
+            activeCategory={activeCategory}
+            onSelectCategory={(cat) => setActiveCategory(cat)}
+            onNavigate={onNavigate}
+          />
+        </div>
       </div>
     </section>
   );
@@ -331,7 +552,6 @@ export function BlogArticlePage({ slug, onNavigate }) {
   const [post, setPost] = useState(null);
   const [allPosts, setAllPosts] = useState([]);
   const [loading, setLoading] = useState(true);
-  const [readProgress, setReadProgress] = useState(0);
 
   useEffect(() => {
     let mounted = true;
@@ -362,31 +582,16 @@ export function BlogArticlePage({ slug, onNavigate }) {
     };
   }, [slug]);
 
-  useEffect(() => {
-    const onScroll = () => {
-      const docHeight = document.documentElement.scrollHeight - window.innerHeight;
-      if (docHeight <= 0) {
-        setReadProgress(0);
-        return;
-      }
-      const pct = Math.min(100, Math.max(0, Math.round((window.scrollY / docHeight) * 100)));
-      setReadProgress(pct);
-    };
-    window.addEventListener('scroll', onScroll, { passive: true });
-    return () => window.removeEventListener('scroll', onScroll);
-  }, []);
-
-  const parsedRichContent = useMemo(
-    () => (post?.contentHtml ? buildHtmlWithHeadingIds(post.contentHtml) : { html: '', headings: [] }),
+  const cleanHtml = useMemo(
+    () => (post?.contentHtml ? DOMPurify.sanitize(post.contentHtml) : ''),
     [post?.contentHtml]
   );
 
   if (loading && !post) {
     return (
-      <section className="py-12">
-        <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 space-y-6">
-          <div className="h-10 w-36 rounded-xl bg-slate-200 dark:bg-slate-800 animate-pulse" />
-          <div className="h-96 rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 animate-pulse" />
+      <section className="py-4 sm:py-6 pb-12">
+        <div className="w-[min(96%,1160px)] mx-auto bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-6 shadow-sm">
+          <div className="h-96 bg-slate-100 dark:bg-slate-800/60 rounded-lg animate-pulse" />
         </div>
       </section>
     );
@@ -396,265 +601,191 @@ export function BlogArticlePage({ slug, onNavigate }) {
     return <BlogIndexPage onNavigate={onNavigate} />;
   }
 
-  const related = allPosts.filter((p) => p.slug !== post.slug).slice(0, 3);
-  const tocHeadings =
-    parsedRichContent.headings.length > 0
-      ? parsedRichContent.headings
-      : (post.sections || []).map((s, idx) => ({ id: `sec-${idx + 1}`, text: s.heading }));
+  const shareUrl =
+    typeof window !== 'undefined' ? window.location.href : `https://verifytempmail.com/blog/${post.slug}`;
+  const shareText = encodeURIComponent(`${post.title} ${shareUrl}`);
+  const waShareUrl = `https://wa.me/?text=${shareText}`;
+  const tgShareUrl = `https://t.me/share/url?url=${encodeURIComponent(shareUrl)}&text=${encodeURIComponent(post.title)}`;
 
   const handleShareCopy = () => {
-    const url = typeof window !== 'undefined' ? window.location.href : '';
-    navigator.clipboard?.writeText(url).catch(() => {});
+    navigator.clipboard?.writeText(shareUrl).catch(() => {});
     setCopiedLink(true);
     setTimeout(() => setCopiedLink(false), 1800);
   };
 
   return (
-    <section className="pb-14 pt-6 sm:pt-10 relative">
-      {/* Top Scroll Reading Progress */}
-      <div className="fixed top-0 left-0 right-0 z-50 h-1 bg-transparent pointer-events-none">
-        <div
-          className="h-full bg-gradient-to-r from-indigo-600 via-teal-500 to-emerald-500 transition-[width] duration-100"
-          style={{ width: `${readProgress}%` }}
-        />
-      </div>
+    <section className="py-4 sm:py-6 pb-12">
+      <div className="w-[min(96%,1160px)] mx-auto bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl px-4 py-5 sm:px-6 sm:py-7 shadow-[0_1px_4px_rgba(0,0,0,0.04)]">
+        <div className="grid grid-cols-1 lg:grid-cols-[1fr_320px] gap-8 items-start">
+          {/* Left Main Article Column */}
+          <div className="min-w-0">
+            {/* Breadcrumbs: Home / Blog / Category */}
+            <nav
+              aria-label="Breadcrumb"
+              className="mb-4 flex flex-wrap items-center gap-2 text-xs font-semibold text-slate-500 dark:text-slate-400"
+            >
+              <a
+                href="/"
+                onClick={(e) => handleSpaLinkClick(e, '/', onNavigate)}
+                className="hover:text-blue-600 dark:hover:text-blue-400 transition-colors"
+              >
+                Home
+              </a>
+              <span>/</span>
+              <a
+                href="/blog"
+                onClick={(e) => handleSpaLinkClick(e, '/blog', onNavigate)}
+                className="hover:text-blue-600 dark:hover:text-blue-400 transition-colors"
+              >
+                Blog
+              </a>
+              <span>/</span>
+              <span className="font-bold text-slate-900 dark:text-white truncate max-w-[260px]">
+                {post.category || 'Guides'}
+              </span>
+            </nav>
 
-      <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8">
-        {/* Top Navigation Bar */}
-        <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
-          <a
-            href="/blog"
-            onClick={(e) => handleSpaLinkClick(e, '/blog', onNavigate)}
-            className="inline-flex items-center gap-2 px-4 py-2 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800 text-xs sm:text-sm font-semibold text-slate-700 dark:text-slate-200 shadow-sm transition-colors"
-          >
-            <ArrowLeft className="w-4 h-4 text-indigo-500" />
-            <span>Back to Blog</span>
-          </a>
+            <article>
+              {/* Article Header */}
+              <header className="pb-4 border-b border-slate-200 dark:border-slate-800">
+                <div className="mb-2">
+                  <a
+                    href={`/blog?q=${encodeURIComponent(post.category || 'Guides')}`}
+                    onClick={(e) => {
+                      e.preventDefault();
+                      const q = post.category || 'Guides';
+                      window.history.pushState({}, '', `/blog?q=${encodeURIComponent(q)}`);
+                      onNavigate?.('/blog');
+                    }}
+                    className="text-blue-600 dark:text-blue-400 text-xs font-bold uppercase tracking-wider hover:underline"
+                  >
+                    {post.category || 'Guides'}
+                  </a>
+                </div>
 
-          <div className="text-xs font-medium text-slate-500 dark:text-slate-400">
-            <a href="/" onClick={(e) => handleSpaLinkClick(e, '/', onNavigate)} className="hover:text-indigo-500">
-              Home
-            </a>{' '}
-            /{' '}
-            <a href="/blog" onClick={(e) => handleSpaLinkClick(e, '/blog', onNavigate)} className="hover:text-indigo-500">
-              Blog
-            </a>{' '}
-            / <span className="text-slate-800 dark:text-slate-200">{post.category}</span>
-          </div>
-        </div>
+                <h1 className="text-2xl sm:text-[28px] font-extrabold text-slate-900 dark:text-white leading-snug mb-3">
+                  {post.title}
+                </h1>
 
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
-          {/* Main Article Column */}
-          <article className="lg:col-span-8 rounded-2xl sm:rounded-3xl border border-slate-200/90 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-sm overflow-hidden">
-            {/* Article Header */}
-            <header className="px-6 sm:px-10 py-8 sm:py-10 border-b border-slate-100 dark:border-slate-800 bg-gradient-to-br from-slate-50 via-white to-indigo-50/40 dark:from-slate-900 dark:via-slate-900 dark:to-indigo-950/20">
-              <div className="flex flex-wrap items-center justify-between gap-3 mb-5">
-                <div className="flex flex-wrap items-center gap-2.5 text-xs">
-                  <span className="px-2.5 py-1 rounded-lg bg-indigo-600 text-white font-bold">
-                    {post.category}
-                  </span>
-                  <span className="inline-flex items-center gap-1 text-slate-500 dark:text-slate-400 font-medium">
+                <div className="flex flex-wrap items-center gap-4 text-[13px] text-slate-500 dark:text-slate-400">
+                  <span>by {post.author || 'Mangal'}</span>
+                  <span className="inline-flex items-center gap-1">
                     <Calendar className="w-3.5 h-3.5" />
-                    {formatPostDate(post)}
+                    {formatPortalDate(post)}
                   </span>
-                  <span className="inline-flex items-center gap-1 text-slate-500 dark:text-slate-400 font-medium">
+                  <span className="inline-flex items-center gap-1">
                     <Clock className="w-3.5 h-3.5" />
                     {post.readTime}
                   </span>
                 </div>
+              </header>
 
-                <button
-                  type="button"
-                  onClick={handleShareCopy}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 text-xs font-semibold text-slate-600 dark:text-slate-300 transition-colors"
-                >
-                  {copiedLink ? <Check className="w-3.5 h-3.5 text-emerald-500" /> : <Share2 className="w-3.5 h-3.5" />}
-                  <span>{copiedLink ? 'Link Copied' : 'Share'}</span>
-                </button>
-              </div>
-
-              <h1 className="text-2xl sm:text-4xl font-extrabold text-slate-900 dark:text-white leading-[1.2] tracking-tight">
-                {post.title}
-              </h1>
-              {post.excerpt && (
-                <p className="mt-4 text-sm sm:text-lg text-slate-600 dark:text-slate-400 leading-relaxed">
-                  {post.excerpt}
-                </p>
-              )}
-
-              <div className="mt-6 pt-5 border-t border-slate-200/70 dark:border-slate-800 flex items-center gap-2.5 text-xs sm:text-sm text-slate-600 dark:text-slate-300">
-                <div className="w-8 h-8 rounded-full bg-indigo-500/10 border border-indigo-500/20 flex items-center justify-center text-indigo-600 dark:text-indigo-400">
-                  <User className="w-4 h-4" />
-                </div>
-                <div>
-                  <p className="font-bold text-slate-900 dark:text-white leading-none">{post.author}</p>
-                  <p className="text-[11px] text-slate-400 mt-1">Privacy &amp; Security Research</p>
-                </div>
-              </div>
-            </header>
-
-            {/* Optional Cover Image */}
-            {post.coverImage && (
-              <div className="bg-slate-100 dark:bg-slate-950 border-b border-slate-100 dark:border-slate-800 max-h-[380px] overflow-hidden">
+              {/* Cover Image */}
+              {post.coverImage && (
                 <img
                   src={post.coverImage}
                   alt={post.title}
-                  className="w-full h-full object-cover"
+                  className="w-full max-h-[420px] object-contain rounded mt-4 mb-6 block bg-slate-50 dark:bg-slate-950"
                 />
-              </div>
-            )}
-
-            {/* Article Body */}
-            <div className="px-6 sm:px-10 py-8 space-y-6">
-              {post.takeaways?.length > 0 && (
-                <div className="rounded-2xl bg-slate-50 dark:bg-slate-950/70 border border-slate-200 dark:border-slate-800 p-5 sm:p-6">
-                  <p className="text-xs font-bold uppercase tracking-wider text-indigo-600 dark:text-indigo-400 mb-3">
-                    Key Takeaways
-                  </p>
-                  <ul className="space-y-2.5 text-xs sm:text-sm text-slate-700 dark:text-slate-300">
-                    {post.takeaways.map((point) => (
-                      <li key={point} className="flex items-start gap-2.5">
-                        <CheckCircle2 className="w-4 h-4 text-emerald-500 shrink-0 mt-0.5" />
-                        <span>{point}</span>
-                      </li>
-                    ))}
-                  </ul>
-                </div>
               )}
 
-              {parsedRichContent.html ? (
-                <div
-                  className="blog-prose"
-                  dangerouslySetInnerHTML={{ __html: parsedRichContent.html }}
-                />
-              ) : (
-                <div className="space-y-8 text-sm sm:text-base text-slate-700 dark:text-slate-300 leading-relaxed">
-                  {(post.sections || []).map((sec, idx) => (
-                    <section key={sec.heading} id={`sec-${idx + 1}`} className="space-y-3.5 scroll-mt-24">
-                      <h2 className="text-lg sm:text-2xl font-bold text-slate-900 dark:text-white tracking-tight">
-                        {sec.heading}
-                      </h2>
-                      {sec.paragraphs?.map((para, pIdx) => (
-                        <p key={pIdx}>{para}</p>
+              {/* Article Content */}
+              <div className="mt-5">
+                {post.takeaways?.length > 0 && (
+                  <div className="mb-6 rounded-lg bg-blue-50/70 dark:bg-blue-950/30 border border-blue-200 dark:border-blue-900/50 p-4 sm:p-5">
+                    <p className="text-xs font-bold uppercase tracking-wider text-blue-700 dark:text-blue-300 mb-2.5">
+                      Key Takeaways
+                    </p>
+                    <ul className="space-y-2 text-xs sm:text-sm text-slate-700 dark:text-slate-300">
+                      {post.takeaways.map((point) => (
+                        <li key={point} className="flex items-start gap-2">
+                          <CheckCircle2 className="w-4 h-4 text-emerald-500 shrink-0 mt-0.5" />
+                          <span>{point}</span>
+                        </li>
                       ))}
-                      {sec.bullets && (
-                        <ul className="space-y-2 pl-1 pt-1">
-                          {sec.bullets.map((b) => (
-                            <li key={b} className="flex items-start gap-2.5">
-                              <span className="w-1.5 h-1.5 rounded-full bg-indigo-500 mt-2.5 shrink-0" />
-                              <span>{b}</span>
-                            </li>
-                          ))}
-                        </ul>
-                      )}
-                      {sec.tip && (
-                        <div className="mt-4 p-4 rounded-xl bg-amber-50/80 dark:bg-amber-500/10 border border-amber-200/80 dark:border-amber-500/25 flex items-start gap-3 text-xs sm:text-sm text-amber-900 dark:text-amber-200">
-                          <Lightbulb className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
-                          <div>
-                            <strong className="font-bold">Important Note: </strong>
+                    </ul>
+                  </div>
+                )}
+
+                {cleanHtml ? (
+                  <div
+                    className="blog-prose"
+                    dangerouslySetInnerHTML={{ __html: cleanHtml }}
+                  />
+                ) : (
+                  <div className="blog-prose space-y-6">
+                    {(post.sections || []).map((sec) => (
+                      <section key={sec.heading}>
+                        <h2>{sec.heading}</h2>
+                        {sec.paragraphs?.map((para, pIdx) => (
+                          <p key={pIdx}>{para}</p>
+                        ))}
+                        {sec.bullets && (
+                          <ul>
+                            {sec.bullets.map((b) => (
+                              <li key={b}>{b}</li>
+                            ))}
+                          </ul>
+                        )}
+                        {sec.tip && (
+                          <blockquote>
+                            <strong>Important Note: </strong>
                             {sec.tip}
-                          </div>
-                        </div>
-                      )}
-                    </section>
-                  ))}
-                </div>
-              )}
+                          </blockquote>
+                        )}
+                      </section>
+                    ))}
+                  </div>
+                )}
+              </div>
 
-              {/* Bottom Action CTA */}
-              <div className="mt-8 p-5 sm:p-6 rounded-2xl bg-indigo-50 dark:bg-indigo-500/10 border border-indigo-200/80 dark:border-indigo-500/25 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-                <div>
-                  <h3 className="font-bold text-slate-900 dark:text-white text-sm sm:text-base">
-                    Protect your real inbox right now
-                  </h3>
-                  <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-400 mt-0.5">
-                    Generate a free disposable email address instantly with zero registration.
-                  </p>
-                </div>
+              {/* Share Bar (WhatsApp, Telegram, Copy Link) */}
+              <div className="mt-8 pt-6 border-t border-slate-200 dark:border-slate-800 flex flex-wrap items-center gap-2.5">
+                <span className="text-[13px] font-bold text-slate-900 dark:text-white mr-1">
+                  Share this article:
+                </span>
                 <a
-                  href="/"
-                  onClick={(e) => handleSpaLinkClick(e, '/', onNavigate)}
-                  className="inline-flex items-center justify-center gap-1.5 px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs sm:text-sm font-semibold shrink-0 shadow-sm"
+                  href={waShareUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded bg-[#25D366] hover:opacity-90 text-white text-xs font-bold transition-opacity"
                 >
-                  Open Temp Inbox
-                  <ArrowRight className="w-4 h-4" />
+                  <Share2 className="w-3.5 h-3.5" />
+                  WhatsApp
                 </a>
-              </div>
-            </div>
-          </article>
-
-          {/* Sticky Right Sidebar: Table of Contents + Quick Inbox Card */}
-          <aside className="lg:col-span-4 space-y-6 lg:sticky lg:top-20">
-            {tocHeadings.length > 0 && (
-              <div className="rounded-2xl border border-slate-200/90 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 shadow-sm">
-                <p className="text-xs font-extrabold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-3 flex items-center gap-1.5">
-                  <List className="w-3.5 h-3.5 text-indigo-500" />
-                  On This Page
-                </p>
-                <nav className="space-y-2">
-                  {tocHeadings.map((h) => (
-                    <a
-                      key={h.id}
-                      href={`#${h.id}`}
-                      onClick={(e) => {
-                        e.preventDefault();
-                        const target = document.getElementById(h.id);
-                        if (target) target.scrollIntoView({ behavior: 'smooth', block: 'start' });
-                      }}
-                      className="block text-xs sm:text-sm font-medium text-slate-600 dark:text-slate-300 hover:text-indigo-600 dark:hover:text-indigo-400 leading-snug transition-colors"
-                    >
-                      {h.text}
-                    </a>
-                  ))}
-                </nav>
-              </div>
-            )}
-
-            <div className="rounded-2xl border border-slate-200/90 dark:border-slate-800 bg-gradient-to-br from-slate-900 via-indigo-950 to-slate-900 text-white p-6 shadow-sm space-y-3">
-              <div className="w-10 h-10 rounded-xl bg-white/10 border border-white/15 flex items-center justify-center text-teal-300">
-                <ShieldCheck className="w-5 h-5" />
-              </div>
-              <h3 className="font-extrabold text-base">Need a Disposable Inbox?</h3>
-              <p className="text-xs text-slate-300 leading-relaxed">
-                Get an instant temporary email with live OTP detection and zero sign-up.
-              </p>
-              <a
-                href="/"
-                onClick={(e) => handleSpaLinkClick(e, '/', onNavigate)}
-                className="w-full inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl bg-teal-500 hover:bg-teal-400 text-slate-950 text-xs font-extrabold transition-colors"
-              >
-                Generate Temp Email
-                <ArrowRight className="w-4 h-4" />
-              </a>
-            </div>
-          </aside>
-        </div>
-
-        {/* Related Articles */}
-        {related.length > 0 && (
-          <div className="mt-12">
-            <h3 className="text-xs font-bold uppercase tracking-wider text-slate-400 mb-4">
-              Continue Reading
-            </h3>
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
-              {related.map((r) => (
                 <a
-                  key={r.slug}
-                  href={`/blog/${r.slug}`}
-                  onClick={(e) => handleSpaLinkClick(e, `/blog/${r.slug}`, onNavigate)}
-                  className="p-5 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 hover:border-indigo-500/40 transition-colors shadow-sm"
+                  href={tgShareUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded bg-[#229ED9] hover:opacity-90 text-white text-xs font-bold transition-opacity"
                 >
-                  <span className="text-[11px] font-bold text-indigo-600 dark:text-indigo-400 uppercase">
-                    {r.category} • {r.readTime}
-                  </span>
-                  <p className="mt-1.5 font-bold text-sm text-slate-900 dark:text-white leading-snug">
-                    {r.title}
-                  </p>
+                  <Send className="w-3.5 h-3.5" />
+                  Telegram
                 </a>
-              ))}
-            </div>
+                <button
+                  type="button"
+                  onClick={handleShareCopy}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-bold transition-colors"
+                >
+                  {copiedLink ? (
+                    <>
+                      <Check className="w-3.5 h-3.5 text-emerald-500" />
+                      Copied
+                    </>
+                  ) : (
+                    <>
+                      <Share2 className="w-3.5 h-3.5" />
+                      Copy Link
+                    </>
+                  )}
+                </button>
+              </div>
+            </article>
           </div>
-        )}
+
+          {/* Right Sidebar */}
+          <BlogSidebar posts={allPosts} onNavigate={onNavigate} />
+        </div>
       </div>
     </section>
   );
