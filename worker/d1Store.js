@@ -156,7 +156,7 @@ export async function ensureInitialized(db, env = {}) {
   }
 
   const blogsMigrated = await db
-    .prepare(`SELECT value FROM settings WHERE key = 'blogs_reset_30_drafts_v1'`)
+    .prepare(`SELECT value FROM settings WHERE key = 'blogs_reset_30_drafts_v2'`)
     .first();
 
   if (!blogsMigrated) {
@@ -188,7 +188,7 @@ export async function ensureInitialized(db, env = {}) {
       ),
       db.prepare(`INSERT OR REPLACE INTO settings (key, value) VALUES ('blogs_seeded', 'true')`),
       db.prepare(`INSERT OR REPLACE INTO settings (key, value) VALUES ('blog_author_mangal', 'true')`),
-      db.prepare(`INSERT OR REPLACE INTO settings (key, value) VALUES ('blogs_reset_30_drafts_v1', 'true')`),
+      db.prepare(`INSERT OR REPLACE INTO settings (key, value) VALUES ('blogs_reset_30_drafts_v2', 'true')`),
     ];
     await db.batch(resetOps);
     invalidateBlogCache();
