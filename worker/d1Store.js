@@ -156,7 +156,7 @@ export async function ensureInitialized(db, env = {}) {
   }
 
   const blogsMigrated = await db
-    .prepare(`SELECT value FROM settings WHERE key = 'blogs_reset_30_drafts_v2'`)
+    .prepare(`SELECT value FROM settings WHERE key = 'blogs_reset_30_drafts_v4'`)
     .first();
 
   if (!blogsMigrated) {
@@ -169,7 +169,7 @@ export async function ensureInitialized(db, env = {}) {
             `INSERT OR IGNORE INTO blog_posts (
               id, slug, title, excerpt, content_html, category, cover_image,
               author, read_time, featured, status, published_at, created_at, updated_at
-            ) VALUES (?, ?, ?, ?, ?, ?, '', ?, ?, ?, 'draft', ?, ?, ?)`
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'draft', ?, ?, ?)`
           )
           .bind(
             post.id,
@@ -178,6 +178,7 @@ export async function ensureInitialized(db, env = {}) {
             post.excerpt,
             post.contentHtml,
             post.category,
+            post.coverImage || '',
             post.author,
             post.readTime,
             post.featured ? 1 : 0,
@@ -188,7 +189,7 @@ export async function ensureInitialized(db, env = {}) {
       ),
       db.prepare(`INSERT OR REPLACE INTO settings (key, value) VALUES ('blogs_seeded', 'true')`),
       db.prepare(`INSERT OR REPLACE INTO settings (key, value) VALUES ('blog_author_mangal', 'true')`),
-      db.prepare(`INSERT OR REPLACE INTO settings (key, value) VALUES ('blogs_reset_30_drafts_v2', 'true')`),
+      db.prepare(`INSERT OR REPLACE INTO settings (key, value) VALUES ('blogs_reset_30_drafts_v4', 'true')`),
     ];
     await db.batch(resetOps);
     invalidateBlogCache();
