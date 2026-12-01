@@ -18,8 +18,10 @@ import {
   deleteCustomDomain,
   registerMailbox,
   mailboxExists,
+  isMailboxExpired,
   addMessage,
   listMessagesForAddress,
+  syncLocalMailboxMessages,
   getMessageById,
   deleteMessageById,
   getAttachmentById,
@@ -87,14 +89,12 @@ function getReqHost(c) {
   }
 }
 
-function runBg(c, promise) {
+async function logGenSafe(db, env, payload) {
   try {
-    if (c.executionCtx && typeof c.executionCtx.waitUntil === 'function') {
-      c.executionCtx.waitUntil(promise.catch(() => {}));
-      return;
-    }
-  } catch {}
-  return promise.catch(() => {});
+    await logMailboxGeneration(db, env, payload);
+  } catch (err) {
+    console.error('[GenLog]', err?.message || err);
+  }
 }
 
 function extractClientGeo(c) {
@@ -278,7 +278,7 @@ app.post('/api/mailbox/create', async (c) => {
         }
       }
       await registerMailbox(c.env.DB, c.env, address, { provider: 'local', source: 'user' });
-      await runBg(c, logMailboxGeneration(c.env.DB, c.env, { address, provider: 'local', source: 'user', ...geo }));
+      await logGenSafe(c.env.DB, c.env, { address, provider: 'local', source: 'user', ...geo });
       return c.json({
         mailbox: {
           provider: 'local',
@@ -297,7 +297,7 @@ app.post('/api/mailbox/create', async (c) => {
         const address = `${username}@${domain}`;
         try {
           const mailbox = await createMailTmAccount(address, password);
-          await runBg(c, logMailboxGeneration(c.env.DB, c.env, { address: mailbox.address, provider: 'mailtm', source: 'user', ...geo }));
+          await logGenSafe(c.env.DB, c.env, { address: mailbox.address, provider: 'mailtm', source: 'user', ...geo });
           return c.json({ mailbox });
         } catch (err) {
           if (requestedPrefix && (err.status === 422 || err.status === 409)) {
@@ -309,7 +309,7 @@ app.post('/api/mailbox/create', async (c) => {
           if (attempt === maxAttempts - 1) {
             if (!requestedPrefix && !requestedDomain && settings.enableGuerrillaPool) {
               const fallback = await createGuerrillaAccount(generateRandomUsername(), GUERRILLA_DOMAINS[0]);
-              await runBg(c, logMailboxGeneration(c.env.DB, c.env, { address: fallback.address, provider: 'guerrilla', source: 'user', ...geo }));
+              await logGenSafe(c.env.DB, c.env, { address: fallback.address, provider: 'guerrilla', source: 'user', ...geo });
               return c.json({ mailbox: fallback });
             }
             throw err;
@@ -320,7 +320,7 @@ app.post('/api/mailbox/create', async (c) => {
 
     const username = requestedPrefix || generateRandomUsername();
     const mailbox = await createGuerrillaAccount(username, domain);
-    await runBg(c, logMailboxGeneration(c.env.DB, c.env, { address: mailbox.address, provider: 'guerrilla', source: 'user', ...geo }));
+    await logGenSafe(c.env.DB, c.env, { address: mailbox.address, provider: 'guerrilla', source: 'user', ...geo });
     return c.json({ mailbox });
   } catch (err) {
     return c.json({ error: err.message || 'Unable to provision mailbox right now.' }, 502);
@@ -350,6 +350,15 @@ app.post('/api/mailbox/messages', async (c) => {
       upstreamMessages = await listGuerrillaMessages(activeToken);
     }
 
+    if (!provider || provider === 'local') {
+      const localSync = await syncLocalMailboxMessages(c.env.DB, c.env, address);
+      return c.json({
+        messages: localSync.messages,
+        expired: localSync.expired,
+        checkedAt: new Date().toISOString(),
+      });
+    }
+
     const localMessages = await listMessagesForAddress(c.env.DB, c.env, address);
     const merged = [...localMessages, ...upstreamMessages].sort(
       (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
@@ -357,6 +366,7 @@ app.post('/api/mailbox/messages', async (c) => {
 
     return c.json({
       messages: merged,
+      expired: false,
       refreshedToken: activeToken !== token ? activeToken : undefined,
       checkedAt: new Date().toISOString(),
     });
@@ -748,18 +758,18 @@ app.post('/api/admin/mailbox/generate', async (c) => {
 
     if (provider === 'mailtm') {
       const mb = await createMailTmAccount(`${username}@${domain}`, randomHex(12));
-      await runBg(c, logMailboxGeneration(c.env.DB, c.env, { address: mb.address, provider: 'mailtm', source: 'admin', ...geo }));
+      await logGenSafe(c.env.DB, c.env, { address: mb.address, provider: 'mailtm', source: 'admin', ...geo });
       return c.json({ mailbox: mb });
     }
     if (provider === 'guerrilla') {
       const mb = await createGuerrillaAccount(username, domain);
-      await runBg(c, logMailboxGeneration(c.env.DB, c.env, { address: mb.address, provider: 'guerrilla', source: 'admin', ...geo }));
+      await logGenSafe(c.env.DB, c.env, { address: mb.address, provider: 'guerrilla', source: 'admin', ...geo });
       return c.json({ mailbox: mb });
     }
 
     const address = `${username}@${domain}`;
     await registerMailbox(c.env.DB, c.env, address, { provider: 'local', source: 'admin' });
-    await runBg(c, logMailboxGeneration(c.env.DB, c.env, { address, provider: 'local', source: 'admin', ...geo }));
+    await logGenSafe(c.env.DB, c.env, { address, provider: 'local', source: 'admin', ...geo });
     return c.json({
       mailbox: {
         provider: 'local',
@@ -918,6 +928,12 @@ export default {
         return;
       }
 
+      if (await isMailboxExpired(env.DB, env, recipient)) {
+        console.warn('[EmailWorker] Rejected expired mailbox:', recipient);
+        message.setReject('Temporary email address has expired.');
+        return;
+      }
+
       const rawBuf = await new Response(message.raw).arrayBuffer();
       const rawText = new TextDecoder().decode(rawBuf).slice(0, 150000);
       const parsed = await PostalMime.parse(rawBuf);
@@ -956,6 +972,6 @@ export default {
 
   // Hourly cleanup of expired D1 records
   async scheduled(event, env, ctx) {
-    ctx.waitUntil(pruneExpired(env.DB, env));
+    ctx.waitUntil(pruneExpired(env.DB, env, { force: true }));
   },
 };

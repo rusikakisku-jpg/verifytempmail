@@ -3,7 +3,19 @@ import { extractVerificationArtifacts, sanitizeEmailHtml } from './otpExtractor.
 
 const DOMAIN_REGEX = /^(?=.{4,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/;
 
+const CACHE_TTL_MS = 30 * 1000;
+const PRUNE_INTERVAL_MS = 5 * 60 * 1000;
+
 let schemaInitialized = false;
+let bootstrapDone = false;
+let settingsCache = { value: null, at: 0 };
+let domainsCache = { value: null, at: 0 };
+let lastPruneAt = 0;
+
+function invalidateConfigCaches() {
+  settingsCache = { value: null, at: 0 };
+  domainsCache = { value: null, at: 0 };
+}
 
 export function normalizeDomain(input = '') {
   return String(input)
@@ -61,8 +73,10 @@ export async function ensureInitialized(db, env = {}) {
         expires_at INTEGER NOT NULL
       )`),
       db.prepare(`CREATE INDEX IF NOT EXISTS idx_messages_address_created ON messages (address, created_at DESC)`),
+      db.prepare(`CREATE INDEX IF NOT EXISTS idx_messages_recent ON messages (created_at DESC)`),
       db.prepare(`CREATE INDEX IF NOT EXISTS idx_messages_expires ON messages (expires_at)`),
       db.prepare(`CREATE INDEX IF NOT EXISTS idx_mailboxes_expires ON mailboxes (expires_at)`),
+      db.prepare(`CREATE INDEX IF NOT EXISTS idx_mailboxes_created ON mailboxes (created_at DESC)`),
       db.prepare(`CREATE TABLE IF NOT EXISTS attachments (
         id TEXT PRIMARY KEY,
         message_id TEXT NOT NULL,
@@ -96,6 +110,8 @@ export async function ensureInitialized(db, env = {}) {
     schemaInitialized = true;
   }
 
+  if (bootstrapDone) return;
+
   const existingPass = await db
     .prepare(`SELECT value FROM settings WHERE key = 'admin_password_hash'`)
     .first();
@@ -115,15 +131,20 @@ export async function ensureInitialized(db, env = {}) {
       db.prepare(`INSERT OR IGNORE INTO settings (key, value) VALUES ('ttl_minutes', '60')`),
     ]);
   }
+  bootstrapDone = true;
 }
 
-export async function getSettings(db, env) {
+export async function getSettings(db, env, { bypassCache = false } = {}) {
   await ensureInitialized(db, env);
+  const now = Date.now();
+  if (!bypassCache && settingsCache.value && now - settingsCache.at < CACHE_TTL_MS) {
+    return settingsCache.value;
+  }
   const { results } = await db.prepare(`SELECT key, value FROM settings`).all();
   const map = {};
   for (const row of results || []) map[row.key] = row.value;
 
-  return {
+  const resolved = {
     mainDomain: normalizeDomain(map.main_domain || env?.MAIN_DOMAIN || ''),
     enableMailtmPool: map.enable_mailtm_pool !== 'false',
     enableGuerrillaPool: map.enable_guerrilla_pool !== 'false',
@@ -133,6 +154,8 @@ export async function getSettings(db, env) {
     jwtSecret: map.jwt_secret || '',
     adminPasswordHash: map.admin_password_hash || '',
   };
+  settingsCache = { value: resolved, at: now };
+  return resolved;
 }
 
 export async function updateSettings(db, env, patch = {}) {
@@ -184,8 +207,11 @@ export async function updateSettings(db, env, patch = {}) {
     );
   }
 
-  if (ops.length > 0) await db.batch(ops);
-  return getSettings(db, env);
+  if (ops.length > 0) {
+    await db.batch(ops);
+    invalidateConfigCaches();
+  }
+  return getSettings(db, env, { bypassCache: true });
 }
 
 export function isMainDomainCheck(domain, configuredMain = '', reqHostname = '') {
@@ -240,15 +266,20 @@ export async function updateAdminPassword(db, env, currentPassword, newPassword)
     db.prepare(`INSERT OR REPLACE INTO settings (key, value) VALUES ('admin_password_hash', ?)`).bind(newHash),
     db.prepare(`INSERT OR REPLACE INTO settings (key, value) VALUES ('jwt_secret', ?)`).bind(newSecret),
   ]);
+  invalidateConfigCaches();
   return newSecret;
 }
 
-export async function listCustomDomains(db, env) {
+export async function listCustomDomains(db, env, { bypassCache = false } = {}) {
   await ensureInitialized(db, env);
+  const now = Date.now();
+  if (!bypassCache && domainsCache.value && now - domainsCache.at < CACHE_TTL_MS) {
+    return domainsCache.value;
+  }
   const { results } = await db
     .prepare(`SELECT id, domain, label, is_active, is_default, created_at FROM custom_domains ORDER BY is_default DESC, created_at DESC`)
     .all();
-  return (results || []).map((r) => ({
+  const list = (results || []).map((r) => ({
     id: r.id,
     domain: r.domain,
     label: r.label,
@@ -256,6 +287,8 @@ export async function listCustomDomains(db, env) {
     isDefault: Boolean(r.is_default),
     createdAt: r.created_at,
   }));
+  domainsCache = { value: list, at: now };
+  return list;
 }
 
 export async function getActiveCustomDomains(db, env, reqHostname = '') {
@@ -300,6 +333,7 @@ export async function addCustomDomain(db, env, { domain, label = 'Custom Mail Do
       .bind(entry.id, entry.domain, entry.label, makeDefault ? 1 : 0, entry.createdAt)
   );
   await db.batch(ops);
+  invalidateConfigCaches();
   return entry;
 }
 
@@ -319,7 +353,10 @@ export async function updateCustomDomain(db, env, id, patch = {}) {
   if (typeof patch.label === 'string' && patch.label.trim()) {
     ops.push(db.prepare(`UPDATE custom_domains SET label = ? WHERE id = ?`).bind(patch.label.trim().slice(0, 48), id));
   }
-  if (ops.length > 0) await db.batch(ops);
+  if (ops.length > 0) {
+    await db.batch(ops);
+    invalidateConfigCaches();
+  }
 
   const updated = await db.prepare(`SELECT * FROM custom_domains WHERE id = ?`).bind(id).first();
   return {
@@ -343,12 +380,15 @@ export async function deleteCustomDomain(db, env, id) {
       await db.prepare(`UPDATE custom_domains SET is_default = 1 WHERE id = ?`).bind(next.id).run();
     }
   }
+  invalidateConfigCaches();
   return existing;
 }
 
-export async function pruneExpired(db, env) {
+export async function pruneExpired(db, env, { force = false } = {}) {
   await ensureInitialized(db, env);
   const now = Date.now();
+  if (!force && now - lastPruneAt < PRUNE_INTERVAL_MS) return;
+  lastPruneAt = now;
   await db.batch([
     db.prepare(`DELETE FROM attachments WHERE message_id IN (SELECT id FROM messages WHERE expires_at < ?)`).bind(now),
     db.prepare(`DELETE FROM messages WHERE expires_at < ?`).bind(now),
@@ -532,6 +572,7 @@ export async function registerMailbox(db, env, address, { provider = 'local', so
 export async function addMessage(db, env, address, rawMsg) {
   const settings = await getSettings(db, env);
   const key = address.toLowerCase().trim();
+  const addrHash = await sha256Hex(key);
   const id = rawMsg.id || `local_${randomHex(8)}`;
   const createdAt = rawMsg.createdAt || new Date().toISOString();
   const expiresAt = Date.now() + settings.ttlMinutes * 60 * 1000;
@@ -563,6 +604,12 @@ export async function addMessage(db, env, address, rawMsg) {
          ON CONFLICT(address) DO UPDATE SET expires_at = excluded.expires_at`
       )
       .bind(key, rawMsg.provider || 'local', rawMsg.source || 'inbound', createdAt, expiresAt),
+    db
+      .prepare(`INSERT OR IGNORE INTO used_addresses (address_hash, created_at) VALUES (?, ?)`)
+      .bind(addrHash, createdAt),
+    db
+      .prepare(`UPDATE messages SET expires_at = ? WHERE address = ?`)
+      .bind(expiresAt, key),
   ];
 
   if (Array.isArray(rawMsg.attachments)) {
@@ -646,9 +693,74 @@ export async function addMessage(db, env, address, rawMsg) {
   };
 }
 
-export async function listMessagesForAddress(db, env, address) {
-  await pruneExpired(db, env);
+function formatMessageRow(r) {
+  const atts = JSON.parse(r.attachments_json || '[]');
+  return {
+    id: r.id,
+    provider: r.provider,
+    from: { name: r.sender_name, address: r.sender_address },
+    subject: r.subject,
+    intro: r.intro,
+    seen: Boolean(r.seen),
+    hasAttachments: atts.length > 0,
+    createdAt: r.created_at,
+    otps: JSON.parse(r.otps_json || '[]'),
+    verificationLinks: JSON.parse(r.links_json || '[]'),
+    isLocal: true,
+  };
+}
+
+export async function isMailboxExpired(db, env, address) {
+  await ensureInitialized(db, env);
   const key = address.toLowerCase().trim();
+  const now = Date.now();
+  const mb = await db
+    .prepare(`SELECT expires_at FROM mailboxes WHERE address = ?`)
+    .bind(key)
+    .first();
+
+  if (mb) {
+    if (Number(mb.expires_at) < now) {
+      await purgeMailbox(db, env, key);
+      return true;
+    }
+    return false;
+  }
+
+  const addrHash = await sha256Hex(key);
+  const used = await db
+    .prepare(`SELECT address_hash FROM used_addresses WHERE address_hash = ?`)
+    .bind(addrHash)
+    .first();
+  return Boolean(used);
+}
+
+export async function syncLocalMailboxMessages(db, env, address) {
+  await ensureInitialized(db, env);
+  const key = address.toLowerCase().trim();
+  const now = Date.now();
+  const mb = await db
+    .prepare(`SELECT expires_at FROM mailboxes WHERE address = ?`)
+    .bind(key)
+    .first();
+
+  if (mb && Number(mb.expires_at) < now) {
+    await purgeMailbox(db, env, key);
+    return { messages: [], expired: true };
+  }
+
+  if (!mb) {
+    const addrHash = await sha256Hex(key);
+    const used = await db
+      .prepare(`SELECT address_hash FROM used_addresses WHERE address_hash = ?`)
+      .bind(addrHash)
+      .first();
+    if (used) {
+      return { messages: [], expired: true };
+    }
+    return { messages: [], expired: false };
+  }
+
   const { results } = await db
     .prepare(
       `SELECT id, provider, sender_name, sender_address, subject, intro, attachments_json, otps_json, links_json, seen, created_at
@@ -657,22 +769,25 @@ export async function listMessagesForAddress(db, env, address) {
     .bind(key)
     .all();
 
-  return (results || []).map((r) => {
-    const atts = JSON.parse(r.attachments_json || '[]');
-    return {
-      id: r.id,
-      provider: r.provider,
-      from: { name: r.sender_name, address: r.sender_address },
-      subject: r.subject,
-      intro: r.intro,
-      seen: Boolean(r.seen),
-      hasAttachments: atts.length > 0,
-      createdAt: r.created_at,
-      otps: JSON.parse(r.otps_json || '[]'),
-      verificationLinks: JSON.parse(r.links_json || '[]'),
-      isLocal: true,
-    };
-  });
+  return {
+    messages: (results || []).map(formatMessageRow),
+    expired: false,
+  };
+}
+
+export async function listMessagesForAddress(db, env, address) {
+  await ensureInitialized(db, env);
+  const key = address.toLowerCase().trim();
+  const now = Date.now();
+  const { results } = await db
+    .prepare(
+      `SELECT id, provider, sender_name, sender_address, subject, intro, attachments_json, otps_json, links_json, seen, created_at
+       FROM messages WHERE address = ? AND expires_at >= ? ORDER BY created_at DESC LIMIT 50`
+    )
+    .bind(key, now)
+    .all();
+
+  return (results || []).map(formatMessageRow);
 }
 
 export async function getMessageById(db, env, address, id, { blockImages = false } = {}) {
@@ -726,27 +841,53 @@ export async function getAttachmentById(db, env, attachmentId) {
 
 export async function listAllMailboxes(db, env) {
   await pruneExpired(db, env);
-  const { results } = await db
+  const now = Date.now();
+  const { results: mbRows } = await db
     .prepare(
-      `SELECT m.address, m.provider, m.source, m.created_at,
-              COUNT(msg.id) AS message_count,
-              COALESCE(MAX(msg.created_at), m.created_at) AS latest_at
-       FROM mailboxes m
-       LEFT JOIN messages msg ON msg.address = m.address
-       GROUP BY m.address
-       ORDER BY latest_at DESC
-       LIMIT 100`
+      `SELECT address, provider, source, created_at
+       FROM mailboxes
+       WHERE expires_at >= ?
+       ORDER BY created_at DESC
+       LIMIT 80`
     )
+    .bind(now)
     .all();
 
-  return (results || []).map((r) => ({
-    address: r.address,
-    provider: r.provider,
-    source: r.source,
-    createdAt: r.created_at,
-    messageCount: Number(r.message_count || 0),
-    latestAt: r.latest_at,
-  }));
+  const list = mbRows || [];
+  if (list.length === 0) return [];
+
+  const placeholders = list.map(() => '?').join(', ');
+  const { results: statRows } = await db
+    .prepare(
+      `SELECT address, COUNT(*) AS message_count, MAX(created_at) AS latest_at
+       FROM messages
+       WHERE address IN (${placeholders})
+       GROUP BY address`
+    )
+    .bind(...list.map((r) => r.address))
+    .all();
+
+  const statsMap = new Map();
+  for (const s of statRows || []) {
+    statsMap.set(s.address, {
+      messageCount: Number(s.message_count || 0),
+      latestAt: s.latest_at || null,
+    });
+  }
+
+  return list
+    .map((r) => {
+      const st = statsMap.get(r.address);
+      return {
+        address: r.address,
+        provider: r.provider,
+        source: r.source,
+        createdAt: r.created_at,
+        messageCount: st?.messageCount || 0,
+        latestAt: st?.latestAt || r.created_at,
+      };
+    })
+    .sort((a, b) => new Date(b.latestAt).getTime() - new Date(a.latestAt).getTime());
 }
 
 export async function listRecentMessages(db, env, limit = 50) {

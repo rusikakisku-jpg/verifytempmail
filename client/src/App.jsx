@@ -46,7 +46,7 @@ export default function App() {
   const [mailbox, setMailbox] = useState(null);
   const [vault, setVault] = useState(() => {
     try {
-      return JSON.parse(localStorage.getItem(LS_VAULT_KEY) || '[]');
+      return JSON.parse(sessionStorage.getItem(LS_VAULT_KEY) || '[]');
     } catch {
       return [];
     }
@@ -95,6 +95,7 @@ export default function App() {
 
   const knownIdsRef = useRef(new Set());
   const firstSyncRef = useRef(true);
+  const rotatingExpiredRef = useRef(false);
 
   const addToast = useCallback((message, type = 'success') => {
     const id = `${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
@@ -158,12 +159,13 @@ export default function App() {
     setSelectedMessage(null);
     knownIdsRef.current = new Set();
     firstSyncRef.current = true;
+    rotatingExpiredRef.current = false;
     try {
-      localStorage.setItem(LS_ACTIVE_KEY, JSON.stringify(mb));
+      sessionStorage.setItem(LS_ACTIVE_KEY, JSON.stringify(mb));
       setVault((prev) => {
         const filtered = prev.filter((item) => item.address !== mb.address);
         const updated = [mb, ...filtered].slice(0, 10);
-        localStorage.setItem(LS_VAULT_KEY, JSON.stringify(updated));
+        sessionStorage.setItem(LS_VAULT_KEY, JSON.stringify(updated));
         return updated;
       });
     } catch {}
@@ -189,9 +191,14 @@ export default function App() {
     [addToast, saveMailboxToStateAndVault]
   );
 
-  // Initial load: domains + restore/create mailbox
+  // Initial load: clear legacy localStorage, restore current open tab's sessionStorage OR generate fresh
   useEffect(() => {
     let mounted = true;
+    try {
+      localStorage.removeItem(LS_ACTIVE_KEY);
+      localStorage.removeItem(LS_VAULT_KEY);
+    } catch {}
+
     (async () => {
       let activeDomains = [];
       try {
@@ -203,7 +210,7 @@ export default function App() {
       } catch {}
 
       try {
-        const savedRaw = localStorage.getItem(LS_ACTIVE_KEY);
+        const savedRaw = sessionStorage.getItem(LS_ACTIVE_KEY);
         if (savedRaw) {
           const parsed = JSON.parse(savedRaw);
           const savedDomain = parsed?.address?.split('@')[1]?.toLowerCase();
@@ -238,11 +245,28 @@ export default function App() {
 
       try {
         const res = await fetchMessages(mailbox);
+        if (res.expired) {
+          if (!rotatingExpiredRef.current) {
+            rotatingExpiredRef.current = true;
+            try {
+              sessionStorage.removeItem(LS_ACTIVE_KEY);
+              setVault((prev) => {
+                const updated = prev.filter((item) => item.address !== mailbox.address);
+                sessionStorage.setItem(LS_VAULT_KEY, JSON.stringify(updated));
+                return updated;
+              });
+            } catch {}
+            addToast('Temporary address expired — generating a fresh inbox...', 'info');
+            await provisionNewMailbox({}, true).catch(() => {});
+          }
+          return;
+        }
+
         if (res.refreshedToken) {
           const updated = { ...mailbox, token: res.refreshedToken };
           setMailbox(updated);
           try {
-            localStorage.setItem(LS_ACTIVE_KEY, JSON.stringify(updated));
+            sessionStorage.setItem(LS_ACTIVE_KEY, JSON.stringify(updated));
           } catch {}
         }
 
@@ -270,7 +294,7 @@ export default function App() {
         setCountdown(POLL_INTERVAL_SEC);
       }
     },
-    [mailbox, soundEnabled, addToast]
+    [mailbox, soundEnabled, addToast, provisionNewMailbox]
   );
 
   // Trigger initial sync whenever mailbox changes
@@ -280,10 +304,19 @@ export default function App() {
     }
   }, [mailbox?.address]);
 
-  // Auto-refresh timer
+  // Auto-refresh timer (pauses automatically when tab is hidden to save Worker/D1 reads)
   useEffect(() => {
     if (!autoRefresh || !mailbox?.address) return;
+    const onVisChange = () => {
+      if (!document.hidden) {
+        syncInbox(false);
+        setCountdown(POLL_INTERVAL_SEC);
+      }
+    };
+    document.addEventListener('visibilitychange', onVisChange);
+
     const timer = setInterval(() => {
+      if (document.hidden) return;
       setCountdown((prev) => {
         if (prev <= 1) {
           syncInbox(false);
@@ -292,7 +325,10 @@ export default function App() {
         return prev - 1;
       });
     }, 1000);
-    return () => clearInterval(timer);
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener('visibilitychange', onVisChange);
+    };
   }, [autoRefresh, mailbox?.address, syncInbox]);
 
   // Update browser tab title dynamically for active page, blog, or unread count
@@ -402,7 +438,7 @@ export default function App() {
     setVault((prev) => {
       const updated = prev.filter((item) => item.address !== address);
       try {
-        localStorage.setItem(LS_VAULT_KEY, JSON.stringify(updated));
+        sessionStorage.setItem(LS_VAULT_KEY, JSON.stringify(updated));
       } catch {}
       return updated;
     });
@@ -412,7 +448,7 @@ export default function App() {
     const keepCurrent = mailbox ? [mailbox] : [];
     setVault(keepCurrent);
     try {
-      localStorage.setItem(LS_VAULT_KEY, JSON.stringify(keepCurrent));
+      sessionStorage.setItem(LS_VAULT_KEY, JSON.stringify(keepCurrent));
     } catch {}
     addToast('Cleared older mailboxes from vault.', 'info');
   };
