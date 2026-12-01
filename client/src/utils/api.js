@@ -18,6 +18,14 @@ export function fetchDomains() {
   return apiRequest('/api/domains');
 }
 
+export function fetchBlogs() {
+  return apiRequest('/api/blogs');
+}
+
+export function fetchBlogBySlug(slug) {
+  return apiRequest(`/api/blogs/${encodeURIComponent(slug)}`);
+}
+
 export function createMailbox({ username = '', domain = '', provider = '' } = {}) {
   return apiRequest('/api/mailbox/create', {
     method: 'POST',

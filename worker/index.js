@@ -33,6 +33,12 @@ import {
   logMailboxGeneration,
   getGenerationAnalytics,
   clearGenerationLogs,
+  listPublishedBlogs,
+  getPublishedBlogBySlug,
+  listAllBlogsAdmin,
+  createBlogPost,
+  updateBlogPost,
+  deleteBlogPost,
 } from './d1Store.js';
 import {
   getMailTmDomains,
@@ -198,6 +204,25 @@ app.get('/api/domains', async (c) => {
   }
 
   return c.json({ domains });
+});
+
+app.get('/api/blogs', async (c) => {
+  try {
+    const posts = await listPublishedBlogs(c.env.DB, c.env);
+    return c.json({ posts });
+  } catch (err) {
+    return c.json({ error: err.message || 'Failed to load blog posts.' }, 500);
+  }
+});
+
+app.get('/api/blogs/:slug', async (c) => {
+  try {
+    const post = await getPublishedBlogBySlug(c.env.DB, c.env, c.req.param('slug'));
+    if (!post) return c.json({ error: 'Article not found.' }, 404);
+    return c.json({ post });
+  } catch (err) {
+    return c.json({ error: err.message || 'Failed to load article.' }, 500);
+  }
 });
 
 app.post('/api/mailbox/create', async (c) => {
@@ -632,11 +657,12 @@ app.get('/api/admin/overview', async (c) => {
     mailtmDomains = await getMailTmDomains();
   } catch {}
 
-  const [customDomains, mailboxes, recentMessages, analytics] = await Promise.all([
+  const [customDomains, mailboxes, recentMessages, analytics, blogs] = await Promise.all([
     listCustomDomains(c.env.DB, c.env),
     listAllMailboxes(c.env.DB, c.env),
     listRecentMessages(c.env.DB, c.env, 50),
     getGenerationAnalytics(c.env.DB, c.env),
+    listAllBlogsAdmin(c.env.DB, c.env),
   ]);
 
   return c.json({
@@ -655,8 +681,46 @@ app.get('/api/admin/overview', async (c) => {
     mailboxes,
     recentMessages,
     analytics,
+    blogs,
     detectedHost: getReqHost(c),
   });
+});
+
+app.get('/api/admin/blogs', async (c) => {
+  const blogs = await listAllBlogsAdmin(c.env.DB, c.env);
+  return c.json({ blogs });
+});
+
+app.post('/api/admin/blogs', async (c) => {
+  try {
+    const body = await c.req.json().catch(() => ({}));
+    const post = await createBlogPost(c.env.DB, c.env, body);
+    const blogs = await listAllBlogsAdmin(c.env.DB, c.env);
+    return c.json({ post, blogs }, 201);
+  } catch (err) {
+    return c.json({ error: err.message || 'Failed to create blog post.' }, 400);
+  }
+});
+
+app.put('/api/admin/blogs/:id', async (c) => {
+  try {
+    const body = await c.req.json().catch(() => ({}));
+    const post = await updateBlogPost(c.env.DB, c.env, c.req.param('id'), body);
+    const blogs = await listAllBlogsAdmin(c.env.DB, c.env);
+    return c.json({ post, blogs });
+  } catch (err) {
+    return c.json({ error: err.message || 'Failed to update blog post.' }, 400);
+  }
+});
+
+app.delete('/api/admin/blogs/:id', async (c) => {
+  try {
+    await deleteBlogPost(c.env.DB, c.env, c.req.param('id'));
+    const blogs = await listAllBlogsAdmin(c.env.DB, c.env);
+    return c.json({ deleted: true, blogs });
+  } catch (err) {
+    return c.json({ error: err.message || 'Failed to delete blog post.' }, 404);
+  }
 });
 
 app.delete('/api/admin/analytics', async (c) => {
@@ -844,21 +908,27 @@ app.get('/robots.txt', (c) => {
   });
 });
 
-app.get('/sitemap.xml', (c) => {
+app.get('/sitemap.xml', async (c) => {
   const host = getReqHost(c);
   if (host.startsWith('setup.')) {
     return c.text('Not found.', 404);
   }
   const origin = new URL(c.req.url).origin;
   const lastmod = new Date().toISOString().split('T')[0];
+  let blogUrls = [];
+  try {
+    const published = await listPublishedBlogs(c.env.DB, c.env);
+    blogUrls = published.map((p) => ({
+      loc: `/blog/${p.slug}`,
+      lastmod: (p.updatedAt || p.publishedAt || lastmod).split('T')[0],
+      changefreq: 'monthly',
+      priority: '0.8',
+    }));
+  } catch {}
   const urls = [
     { loc: '/', changefreq: 'daily', priority: '1.0' },
     { loc: '/blog', changefreq: 'weekly', priority: '0.9' },
-    { loc: '/blog/how-temporary-email-protects-your-privacy', changefreq: 'monthly', priority: '0.8' },
-    { loc: '/blog/email-tracking-pixels-explained', changefreq: 'monthly', priority: '0.8' },
-    { loc: '/blog/instant-otp-verification-without-personal-email', changefreq: 'monthly', priority: '0.8' },
-    { loc: '/blog/automating-qa-signup-tests-with-temp-mail-api', changefreq: 'monthly', priority: '0.8' },
-    { loc: '/blog/disposable-email-vs-email-aliases', changefreq: 'monthly', priority: '0.8' },
+    ...blogUrls,
     { loc: '/about', changefreq: 'monthly', priority: '0.6' },
     { loc: '/security', changefreq: 'monthly', priority: '0.7' },
     { loc: '/privacy', changefreq: 'monthly', priority: '0.6' },
@@ -872,14 +942,14 @@ app.get('/sitemap.xml', (c) => {
     '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">',
     ...urls.map(
       (u) =>
-        `  <url><loc>${origin}${u.loc}</loc><lastmod>${lastmod}</lastmod><changefreq>${u.changefreq}</changefreq><priority>${u.priority}</priority></url>`
+        `  <url><loc>${origin}${u.loc}</loc><lastmod>${u.lastmod || lastmod}</lastmod><changefreq>${u.changefreq}</changefreq><priority>${u.priority}</priority></url>`
     ),
     '</urlset>',
   ].join('\n');
   return new Response(xml, {
     headers: {
       'Content-Type': 'application/xml; charset=utf-8',
-      'Cache-Control': 'public, max-age=3600',
+      'Cache-Control': 'public, max-age=1800',
     },
   });
 });
