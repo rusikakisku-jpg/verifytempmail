@@ -417,10 +417,6 @@ export function SiteFooter({ onNavigate }) {
 
         <div className="mt-10 pt-6 border-t border-slate-200/80 dark:border-slate-800/80 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-slate-500 dark:text-slate-400">
           <p>© {year} Verify TempMail. All rights reserved.</p>
-          <p className="flex items-center gap-1.5">
-            <Lock className="w-3.5 h-3.5 text-emerald-500" />
-            <span>Receive-only disposable inbox</span>
-          </p>
         </div>
       </div>
     </footer>

@@ -3,13 +3,10 @@ import DOMPurify from 'dompurify';
 import {
   Calendar,
   BookOpen,
-  Share2,
-  Check,
   CheckCircle2,
   Lightbulb,
   Search,
   Mail,
-  Send,
 } from 'lucide-react';
 import { handleSpaLinkClick } from './InfoPages';
 import { fetchBlogs, fetchBlogBySlug } from '../utils/api';
@@ -463,7 +460,6 @@ export function BlogIndexPage({ onNavigate }) {
 }
 
 export function BlogArticlePage({ slug, onNavigate }) {
-  const [copiedLink, setCopiedLink] = useState(false);
   const [post, setPost] = useState(null);
   const [allPosts, setAllPosts] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -515,18 +511,6 @@ export function BlogArticlePage({ slug, onNavigate }) {
   if (!post) {
     return <BlogIndexPage onNavigate={onNavigate} />;
   }
-
-  const shareUrl =
-    typeof window !== 'undefined' ? window.location.href : `https://verifytempmail.com/blog/${post.slug}`;
-  const shareText = encodeURIComponent(`${post.title} ${shareUrl}`);
-  const waShareUrl = `https://wa.me/?text=${shareText}`;
-  const tgShareUrl = `https://t.me/share/url?url=${encodeURIComponent(shareUrl)}&text=${encodeURIComponent(post.title)}`;
-
-  const handleShareCopy = () => {
-    navigator.clipboard?.writeText(shareUrl).catch(() => {});
-    setCopiedLink(true);
-    setTimeout(() => setCopiedLink(false), 1800);
-  };
 
   return (
     <section className="py-4 sm:py-6 pb-12">
@@ -633,48 +617,6 @@ export function BlogArticlePage({ slug, onNavigate }) {
                     ))}
                   </div>
                 )}
-              </div>
-
-              {/* Share Bar (WhatsApp, Telegram, Copy Link) */}
-              <div className="mt-8 pt-6 border-t border-slate-200 dark:border-slate-800 flex flex-wrap items-center gap-2.5">
-                <span className="text-[13px] font-bold text-slate-900 dark:text-white mr-1">
-                  Share this article:
-                </span>
-                <a
-                  href={waShareUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded bg-[#25D366] hover:opacity-90 text-white text-xs font-bold transition-opacity"
-                >
-                  <Share2 className="w-3.5 h-3.5" />
-                  WhatsApp
-                </a>
-                <a
-                  href={tgShareUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded bg-[#229ED9] hover:opacity-90 text-white text-xs font-bold transition-opacity"
-                >
-                  <Send className="w-3.5 h-3.5" />
-                  Telegram
-                </a>
-                <button
-                  type="button"
-                  onClick={handleShareCopy}
-                  className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-bold transition-colors"
-                >
-                  {copiedLink ? (
-                    <>
-                      <Check className="w-3.5 h-3.5 text-emerald-500" />
-                      Copied
-                    </>
-                  ) : (
-                    <>
-                      <Share2 className="w-3.5 h-3.5" />
-                      Copy Link
-                    </>
-                  )}
-                </button>
               </div>
             </article>
           </div>
