@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   KeyRound,
   ShieldCheck,
@@ -14,7 +14,7 @@ import {
   Calendar,
 } from 'lucide-react';
 import { handleSpaLinkClick } from './InfoPages';
-import { BLOG_POSTS } from './BlogPages';
+import { fetchBlogs } from '../utils/api';
 
 const FEATURES = [
   {
@@ -80,7 +80,23 @@ const FAQS = [
 
 export function LandingContent({ onNavigate }) {
   const [openFaq, setOpenFaq] = useState(0);
-  const latestPosts = BLOG_POSTS.slice(0, 3);
+  const [publishedPosts, setPublishedPosts] = useState([]);
+
+  useEffect(() => {
+    let mounted = true;
+    fetchBlogs()
+      .then((res) => {
+        if (mounted && Array.isArray(res?.posts)) {
+          setPublishedPosts(res.posts);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      mounted = false;
+    };
+  }, []);
+
+  const latestPosts = publishedPosts.slice(0, 3);
 
   return (
     <>
@@ -195,72 +211,68 @@ export function LandingContent({ onNavigate }) {
       </section>
 
       {/* Blog & Guides Preview */}
-      <section className="py-16 sm:py-20 border-b border-slate-200/80 dark:border-slate-800/80">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-10">
-            <div>
-              <span className="text-xs font-bold uppercase tracking-widest text-indigo-600 dark:text-indigo-400">
-                Blog & Guides
-              </span>
-              <h2 className="mt-2 text-2xl sm:text-3xl font-extrabold text-slate-900 dark:text-white tracking-tight">
-                Email privacy & online safety articles
-              </h2>
-            </div>
-            <a
-              href="/blog"
-              onClick={(e) => handleSpaLinkClick(e, '/blog', onNavigate)}
-              className="inline-flex items-center gap-1.5 text-sm font-semibold text-indigo-600 dark:text-indigo-400 hover:underline self-start sm:self-auto"
-            >
-              View all articles
-              <ArrowRight className="w-4 h-4" />
-            </a>
-          </div>
-
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-            {latestPosts.map((post) => (
-              <article
-                key={post.slug}
-                className="group rounded-2xl border border-slate-200/90 dark:border-slate-800 bg-white dark:bg-slate-900 p-6 flex flex-col justify-between hover:border-indigo-500/40 transition-all shadow-sm hover:shadow-md"
+      {latestPosts.length > 0 && (
+        <section className="py-16 sm:py-20 border-b border-slate-200/80 dark:border-slate-800/80">
+          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+            <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-10">
+              <div>
+                <span className="text-xs font-bold uppercase tracking-widest text-indigo-600 dark:text-indigo-400">
+                  Blog & Guides
+                </span>
+                <h2 className="mt-2 text-2xl sm:text-3xl font-extrabold text-slate-900 dark:text-white tracking-tight">
+                  Email privacy & online safety articles
+                </h2>
+              </div>
+              <a
+                href="/blog"
+                onClick={(e) => handleSpaLinkClick(e, '/blog', onNavigate)}
+                className="inline-flex items-center gap-1.5 text-sm font-semibold text-indigo-600 dark:text-indigo-400 hover:underline self-start sm:self-auto"
               >
-                <div>
-                  <div className="flex items-center justify-between text-xs mb-3">
-                    <span className="px-2.5 py-0.5 rounded-md bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 font-bold">
-                      {post.category}
-                    </span>
-                    <span className="text-slate-400">{post.readTime}</span>
+                View all articles
+                <ArrowRight className="w-4 h-4" />
+              </a>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+              {latestPosts.map((post) => (
+                <article
+                  key={post.slug}
+                  className="group rounded-2xl border border-slate-200/90 dark:border-slate-800 bg-white dark:bg-slate-900 p-6 flex flex-col justify-between hover:border-indigo-500/40 transition-all shadow-sm hover:shadow-md"
+                >
+                  <div>
+                    <h3 className="font-bold text-base text-slate-900 dark:text-white leading-snug group-hover:text-indigo-600 dark:group-hover:text-indigo-400 transition-colors">
+                      <a
+                        href={`/blog/${post.slug}`}
+                        onClick={(e) => handleSpaLinkClick(e, `/blog/${post.slug}`, onNavigate)}
+                      >
+                        {post.title}
+                      </a>
+                    </h3>
+                    <p className="mt-2 text-xs sm:text-sm text-slate-600 dark:text-slate-400 line-clamp-2">
+                      {post.excerpt}
+                    </p>
                   </div>
-                  <h3 className="font-bold text-base text-slate-900 dark:text-white leading-snug group-hover:text-indigo-600 dark:group-hover:text-indigo-400 transition-colors">
+
+                  <div className="mt-5 pt-4 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between text-xs">
+                    <span className="text-slate-400 inline-flex items-center gap-1">
+                      <Calendar className="w-3.5 h-3.5" />
+                      {post.date || (post.publishedAt ? String(post.publishedAt).split('T')[0] : '')}
+                    </span>
                     <a
                       href={`/blog/${post.slug}`}
                       onClick={(e) => handleSpaLinkClick(e, `/blog/${post.slug}`, onNavigate)}
+                      className="font-bold text-indigo-600 dark:text-indigo-400 hover:underline inline-flex items-center gap-1"
                     >
-                      {post.title}
+                      Read
+                      <ArrowRight className="w-3.5 h-3.5" />
                     </a>
-                  </h3>
-                  <p className="mt-2 text-xs sm:text-sm text-slate-600 dark:text-slate-400 line-clamp-2">
-                    {post.excerpt}
-                  </p>
-                </div>
-
-                <div className="mt-5 pt-4 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between text-xs">
-                  <span className="text-slate-400 inline-flex items-center gap-1">
-                    <Calendar className="w-3.5 h-3.5" />
-                    {post.date}
-                  </span>
-                  <a
-                    href={`/blog/${post.slug}`}
-                    onClick={(e) => handleSpaLinkClick(e, `/blog/${post.slug}`, onNavigate)}
-                    className="font-bold text-indigo-600 dark:text-indigo-400 hover:underline inline-flex items-center gap-1"
-                  >
-                    Read
-                    <ArrowRight className="w-3.5 h-3.5" />
-                  </a>
-                </div>
-              </article>
-            ))}
+                  </div>
+                </article>
+              ))}
+            </div>
           </div>
-        </div>
-      </section>
+        </section>
+      )}
 
       {/* FAQ */}
       <section id="faq" className="py-16 sm:py-20">

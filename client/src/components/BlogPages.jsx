@@ -11,134 +11,7 @@ import {
 import { handleSpaLinkClick } from './InfoPages';
 import { fetchBlogs, fetchBlogBySlug } from '../utils/api';
 
-export const BLOG_POSTS = [
-  {
-    slug: 'how-temporary-email-protects-your-privacy',
-    title: 'How Temporary Email Protects Your Primary Inbox From Data Breaches & Spam',
-    excerpt:
-      'Every time you enter your personal email on an unfamiliar website, it risks being sold or leaked. Learn how disposable addresses isolate your real identity.',
-    category: 'Privacy',
-    readTime: '5 min read',
-    date: '2026-11-24',
-    publishedAt: '2026-11-24T10:00:00.000Z',
-    featured: true,
-    author: 'Mangal',
-    takeaways: [
-      'Your personal email address is often used as a cross-site identifier by data brokers and advertisers.',
-      'Disposable addresses isolate one-time sign-ups, free trials, and downloads from your primary mailbox.',
-      'Rotating to a fresh temporary address stops follow-up marketing sequences permanently.',
-    ],
-    sections: [
-      {
-        heading: 'Why Your Personal Email Is More Sensitive Than You Think',
-        paragraphs: [
-          'Most people treat their email address like public contact information, typing it into dozens of online stores, coupon popups, SaaS trials, and Wi-Fi login portals every year. Unlike a password, your primary email address rarely changes—making it a permanent identifier across the web.',
-          'When even one small website suffers a database leak or sells its subscriber list to third-party brokers, your real inbox immediately begins receiving spam, phishing lures, and automated credential-stuffing attempts.',
-        ],
-      },
-      {
-        heading: 'Creating a Firewall Between Sign-Ups and Your Real Identity',
-        paragraphs: [
-          'Using a disposable address from Verify TempMail puts a clean buffer between untrusted forms and your personal inbox. You can still confirm registrations, download gated resources, and receive verification codes within seconds without exposing where you actually read private mail.',
-        ],
-        bullets: [
-          'Keep promotional newsletters and automated drip campaigns out of your main inbox.',
-          'Prevent unrelated websites from linking your activity across leaked marketing databases.',
-          'Avoid tedious unsubscribe links that often confirm your address is active to spammers.',
-        ],
-      },
-      {
-        heading: 'Best Practices for Safe Disposable Email Usage',
-        paragraphs: [
-          'Disposable email works best for low-trust or short-term interactions. Whenever a registration is purely temporary—such as testing a new tool, reading a gated guide, or joining a one-time webinar—generate a fresh address and retire it as soon as you finish.',
-        ],
-        tip: 'Never use a temporary inbox for banking, healthcare, government portals, or long-term accounts that require future password recovery.',
-      },
-    ],
-  },
-  {
-    slug: 'email-tracking-pixels-explained',
-    title: 'Email Tracking Pixels Explained: How Marketers Track Opens & How We Protect You',
-    excerpt:
-      'Hidden 1x1 remote images reveal your IP address, device type, and exact open time. Discover how invisible email tracking works and how to avoid it.',
-    category: 'Security',
-    readTime: '6 min read',
-    date: '2026-11-18',
-    publishedAt: '2026-11-18T10:00:00.000Z',
-    author: 'Mangal',
-    sections: [
-      {
-        heading: 'What Is an Email Tracking Pixel?',
-        paragraphs: [
-          'A tracking pixel is a tiny transparent image—usually just 1×1 pixel—hidden inside the HTML layout of a newsletter or promotional email. Each recipient is given a unique image URL containing an encoded tracking ID.',
-        ],
-      },
-      {
-        heading: 'Why Unknown HTML Emails Also Carry Browser Risks',
-        paragraphs: [
-          'Beyond tracking pixels, poorly filtered HTML emails can contain malicious JavaScript, hidden iframes, or deceptive link styling.',
-        ],
-      },
-    ],
-  },
-  {
-    slug: 'instant-otp-verification-without-personal-email',
-    title: 'How Automatic OTP Extraction Speeds Up Verification Safely',
-    excerpt:
-      'Stop digging through long HTML marketing templates to find a 6-digit code. See how instant OTP parsing surfaces codes in one click.',
-    category: 'Guides',
-    readTime: '4 min read',
-    date: '2026-11-12',
-    publishedAt: '2026-11-12T10:00:00.000Z',
-    author: 'Mangal',
-    sections: [
-      {
-        heading: 'Instant OTP Badges & Verification Links',
-        paragraphs: [
-          'Verify TempMail automatically scans incoming subject lines and message bodies for numeric passcodes and activation URLs.',
-        ],
-      },
-    ],
-  },
-  {
-    slug: 'automating-qa-signup-tests-with-temp-mail-api',
-    title: 'How Software Teams Test Email Sign-Ups Without Polluting Real Inboxes',
-    excerpt:
-      'Learn how QA engineers isolate test registrations, check verification flows, and validate OTP delivery across staging environments.',
-    category: 'Guides',
-    readTime: '5 min read',
-    date: '2026-11-05',
-    publishedAt: '2026-11-05T10:00:00.000Z',
-    author: 'Mangal',
-    sections: [
-      {
-        heading: 'Isolated Mailboxes for Every Test Run',
-        paragraphs: [
-          'Generating a fresh temporary address for each test session guarantees clean delivery, isolated OTP codes, and fast verification.',
-        ],
-      },
-    ],
-  },
-  {
-    slug: 'disposable-email-vs-email-aliases',
-    title: 'Disposable Email vs. Email Aliases: Which One Should You Use?',
-    excerpt:
-      'Not sure whether you need a throwaway inbox or a forwarding alias? Compare both approaches for everyday online privacy.',
-    category: 'Privacy',
-    readTime: '4 min read',
-    date: '2026-10-29',
-    publishedAt: '2026-10-29T10:00:00.000Z',
-    author: 'Mangal',
-    sections: [
-      {
-        heading: 'When Disposable Email Is the Right Choice',
-        paragraphs: [
-          'If you only need to unlock a single download, connect to public Wi-Fi, or preview a free trial, a disposable inbox gives you an instant throwaway address.',
-        ],
-      },
-    ],
-  },
-];
+export const BLOG_POSTS = [];
 
 export function getBlogPost(slug) {
   return BLOG_POSTS.find((p) => p.slug === slug) || null;
@@ -380,10 +253,12 @@ export function BlogIndexPage({ onNavigate }) {
               <div className="py-12 text-center border border-dashed border-slate-200 dark:border-slate-800 rounded-lg">
                 <BookOpen className="w-8 h-8 text-slate-400 mx-auto mb-2" />
                 <p className="text-sm font-bold text-slate-700 dark:text-slate-200">
-                  No matching articles found
+                  {searchQuery.trim() ? 'No matching articles found' : 'Articles coming soon'}
                 </p>
                 <p className="text-xs text-slate-400 mt-1">
-                  Try clearing your search query.
+                  {searchQuery.trim()
+                    ? 'Try clearing your search query.'
+                    : 'New guides and articles will appear here once published.'}
                 </p>
               </div>
             ) : (
