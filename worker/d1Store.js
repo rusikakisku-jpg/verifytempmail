@@ -1208,12 +1208,8 @@ function mapBlogRow(r) {
   };
 }
 
-export async function listPublishedBlogs(db, env, { bypassCache = false } = {}) {
+export async function listPublishedBlogs(db, env) {
   await ensureInitialized(db, env);
-  const now = Date.now();
-  if (!bypassCache && blogCache.list && now - blogCache.at < CACHE_TTL_MS) {
-    return blogCache.list;
-  }
   const { results } = await db
     .prepare(
       `SELECT id, slug, title, excerpt, content_html, category, cover_image,
@@ -1224,17 +1220,13 @@ export async function listPublishedBlogs(db, env, { bypassCache = false } = {}) 
        LIMIT 100`
     )
     .all();
-  const list = (results || []).map(mapBlogRow);
-  blogCache = { list, at: now };
-  return list;
+  return (results || []).map(mapBlogRow);
 }
 
 export async function getPublishedBlogBySlug(db, env, slug) {
+  await ensureInitialized(db, env);
   const cleanSlug = slugifyBlogTitle(slug);
   if (!cleanSlug) return null;
-  const cached = await listPublishedBlogs(db, env);
-  const hit = cached.find((p) => p.slug === cleanSlug);
-  if (hit) return hit;
 
   const row = await db
     .prepare(

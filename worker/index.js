@@ -209,6 +209,7 @@ app.get('/api/domains', async (c) => {
 app.get('/api/blogs', async (c) => {
   try {
     const posts = await listPublishedBlogs(c.env.DB, c.env);
+    c.header('Cache-Control', 'no-store');
     return c.json({ posts });
   } catch (err) {
     return c.json({ error: err.message || 'Failed to load blog posts.' }, 500);
@@ -218,6 +219,7 @@ app.get('/api/blogs', async (c) => {
 app.get('/api/blogs/:slug', async (c) => {
   try {
     const post = await getPublishedBlogBySlug(c.env.DB, c.env, c.req.param('slug'));
+    c.header('Cache-Control', 'no-store');
     if (!post) return c.json({ error: 'Article not found.' }, 404);
     return c.json({ post });
   } catch (err) {
@@ -687,6 +689,7 @@ app.get('/api/admin/overview', async (c) => {
 });
 
 app.get('/api/admin/blogs', async (c) => {
+  c.header('Cache-Control', 'no-store');
   const blogs = await listAllBlogsAdmin(c.env.DB, c.env);
   return c.json({ blogs });
 });

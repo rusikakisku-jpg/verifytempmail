@@ -204,7 +204,7 @@ function buildHtmlWithHeadingIds(rawHtml = '') {
 }
 
 export function BlogIndexPage({ onNavigate }) {
-  const [posts, setPosts] = useState(BLOG_POSTS);
+  const [posts, setPosts] = useState([]);
   const [loading, setLoading] = useState(true);
   const [activeCategory, setActiveCategory] = useState('All');
   const [searchQuery, setSearchQuery] = useState('');
@@ -213,13 +213,13 @@ export function BlogIndexPage({ onNavigate }) {
     let mounted = true;
     fetchBlogs()
       .then((res) => {
-        if (mounted && Array.isArray(res?.posts) && res.posts.length > 0) {
-          setPosts(res.posts);
-        } else if (mounted && Array.isArray(res?.posts)) {
+        if (mounted && Array.isArray(res?.posts)) {
           setPosts(res.posts);
         }
       })
-      .catch(() => {})
+      .catch(() => {
+        if (mounted) setPosts(BLOG_POSTS);
+      })
       .finally(() => {
         if (mounted) setLoading(false);
       });
@@ -536,25 +536,31 @@ export function BlogIndexPage({ onNavigate }) {
 
 export function BlogArticlePage({ slug, onNavigate }) {
   const [copiedLink, setCopiedLink] = useState(false);
-  const [post, setPost] = useState(() => getBlogPost(slug));
-  const [allPosts, setAllPosts] = useState(BLOG_POSTS);
-  const [loading, setLoading] = useState(!getBlogPost(slug));
+  const [post, setPost] = useState(null);
+  const [allPosts, setAllPosts] = useState([]);
+  const [loading, setLoading] = useState(true);
   const [readProgress, setReadProgress] = useState(0);
 
   useEffect(() => {
     let mounted = true;
-    const localFallback = getBlogPost(slug);
-    if (localFallback) setPost(localFallback);
-    else setLoading(true);
+    setLoading(true);
+    setPost(null);
 
     Promise.allSettled([fetchBlogBySlug(slug), fetchBlogs()]).then(([singleRes, listRes]) => {
       if (!mounted) return;
       if (singleRes.status === 'fulfilled' && singleRes.value?.post) {
         setPost(singleRes.value.post);
         document.title = `${singleRes.value.post.title} — Verify TempMail`;
+      } else if (singleRes.status === 'rejected' && singleRes.reason?.status === 404) {
+        setPost(null);
+      } else {
+        setPost(getBlogPost(slug));
       }
-      if (listRes.status === 'fulfilled' && Array.isArray(listRes.value?.posts) && listRes.value.posts.length > 0) {
+
+      if (listRes.status === 'fulfilled' && Array.isArray(listRes.value?.posts)) {
         setAllPosts(listRes.value.posts);
+      } else if (listRes.status === 'rejected') {
+        setAllPosts(BLOG_POSTS);
       }
       setLoading(false);
     });

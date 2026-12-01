@@ -62,6 +62,7 @@ async function adminFetch(url, options = {}) {
   const token = sessionStorage.getItem('vtm_admin_token') || '';
   const res = await fetch(url, {
     credentials: 'include',
+    cache: 'no-store',
     headers: {
       'Content-Type': 'application/json',
       ...(token ? { Authorization: `Bearer ${token}` } : {}),
@@ -468,7 +469,7 @@ export default function AdminPanel({ theme, onToggleTheme }) {
   };
 
   const handleSaveBlog = async (overrideStatus = null) => {
-    const statusToSave = overrideStatus || blogForm.status;
+    const statusToSave = typeof overrideStatus === 'string' ? overrideStatus : blogForm.status;
     setSavingBlog(true);
     try {
       const payload = { ...blogForm, status: statusToSave };
@@ -478,7 +479,7 @@ export default function AdminPanel({ theme, onToggleTheme }) {
           body: JSON.stringify(payload),
         });
         setOverview((prev) => (prev ? { ...prev, blogs: res.blogs || prev.blogs } : prev));
-        notify(statusToSave === 'published' ? 'Blog article updated & live!' : 'Saved as draft.');
+        notify(statusToSave === 'published' ? 'Blog article published live!' : 'Article saved as draft.');
       } else {
         const res = await adminFetch('/api/admin/blogs', {
           method: 'POST',
@@ -494,6 +495,24 @@ export default function AdminPanel({ theme, onToggleTheme }) {
       notify(err.message || 'Could not save blog post.', 'error');
     } finally {
       setSavingBlog(false);
+    }
+  };
+
+  const handleToggleBlogStatus = async (post) => {
+    const nextStatus = post.status === 'published' ? 'draft' : 'published';
+    try {
+      const res = await adminFetch(`/api/admin/blogs/${post.id}`, {
+        method: 'PUT',
+        body: JSON.stringify({ status: nextStatus }),
+      });
+      setOverview((prev) => (prev ? { ...prev, blogs: res.blogs || prev.blogs } : prev));
+      notify(
+        nextStatus === 'published'
+          ? `"${post.title}" published live!`
+          : `"${post.title}" moved to Draft.`
+      );
+    } catch (err) {
+      notify(err.message || 'Could not change status.', 'error');
     }
   };
 
@@ -1703,22 +1722,40 @@ export default function AdminPanel({ theme, onToggleTheme }) {
                         View Live
                       </a>
                     )}
+                    {blogForm.status !== 'draft' && (
+                      <button
+                        type="button"
+                        disabled={savingBlog}
+                        onClick={() => handleSaveBlog('draft')}
+                        className="px-3.5 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-semibold hover:bg-slate-50 dark:hover:bg-slate-800 disabled:opacity-50"
+                      >
+                        Save as Draft
+                      </button>
+                    )}
+                    {blogForm.status === 'draft' && (
+                      <button
+                        type="button"
+                        disabled={savingBlog}
+                        onClick={() => handleSaveBlog('published')}
+                        className="px-3.5 py-2 rounded-xl border border-emerald-500/40 text-emerald-700 dark:text-emerald-300 text-xs font-semibold hover:bg-emerald-50 dark:hover:bg-emerald-500/10 disabled:opacity-50"
+                      >
+                        Publish Live
+                      </button>
+                    )}
                     <button
                       type="button"
                       disabled={savingBlog}
-                      onClick={() => handleSaveBlog('draft')}
-                      className="px-3.5 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-semibold hover:bg-slate-50 dark:hover:bg-slate-800 disabled:opacity-50"
-                    >
-                      Save Draft
-                    </button>
-                    <button
-                      type="button"
-                      disabled={savingBlog}
-                      onClick={() => handleSaveBlog('published')}
+                      onClick={() => handleSaveBlog()}
                       className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-teal-600 hover:bg-teal-700 text-white text-xs font-bold shadow-sm disabled:opacity-50"
                     >
                       <CheckCircle2 className="w-3.5 h-3.5" />
-                      {savingBlog ? 'Saving...' : editingBlogId ? 'Update & Publish' : 'Publish Article'}
+                      {savingBlog
+                        ? 'Saving...'
+                        : blogForm.status === 'draft'
+                        ? 'Save Draft'
+                        : editingBlogId
+                        ? 'Update & Publish'
+                        : 'Publish Article'}
                     </button>
                   </div>
                 </div>
@@ -2031,15 +2068,22 @@ export default function AdminPanel({ theme, onToggleTheme }) {
                             </td>
                             <td className="px-4 py-3.5 whitespace-nowrap">
                               <div className="flex items-center gap-1.5">
-                                <span
-                                  className={`px-2 py-0.5 rounded-md text-[11px] font-bold uppercase ${
+                                <button
+                                  type="button"
+                                  onClick={() => handleToggleBlogStatus(post)}
+                                  title={
                                     post.status === 'published'
-                                      ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
-                                      : 'bg-amber-500/15 text-amber-700 dark:text-amber-300'
+                                      ? 'Click to change to Draft'
+                                      : 'Click to Publish Live'
+                                  }
+                                  className={`px-2.5 py-1 rounded-md text-[11px] font-bold uppercase cursor-pointer transition-colors ${
+                                    post.status === 'published'
+                                      ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-500/25'
+                                      : 'bg-amber-500/15 text-amber-700 dark:text-amber-300 hover:bg-amber-500/25'
                                   }`}
                                 >
                                   {post.status}
-                                </span>
+                                </button>
                                 {post.featured && (
                                   <span
                                     className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-md bg-amber-400/20 text-amber-700 dark:text-amber-300 text-[10px] font-bold"

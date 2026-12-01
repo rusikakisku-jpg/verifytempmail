@@ -9,7 +9,9 @@ async function apiRequest(url, options = {}) {
 
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
-    throw new Error(data.error || `Request failed (${res.status})`);
+    const err = new Error(data.error || `Request failed (${res.status})`);
+    err.status = res.status;
+    throw err;
   }
   return data;
 }
@@ -19,11 +21,11 @@ export function fetchDomains() {
 }
 
 export function fetchBlogs() {
-  return apiRequest('/api/blogs');
+  return apiRequest('/api/blogs', { cache: 'no-store' });
 }
 
 export function fetchBlogBySlug(slug) {
-  return apiRequest(`/api/blogs/${encodeURIComponent(slug)}`);
+  return apiRequest(`/api/blogs/${encodeURIComponent(slug)}`, { cache: 'no-store' });
 }
 
 export function createMailbox({ username = '', domain = '', provider = '' } = {}) {
