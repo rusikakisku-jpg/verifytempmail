@@ -2,7 +2,6 @@ import React, { useState, useEffect, useMemo } from 'react';
 import DOMPurify from 'dompurify';
 import {
   Calendar,
-  Clock,
   BookOpen,
   Share2,
   Check,
@@ -429,10 +428,6 @@ export function BlogIndexPage({ onNavigate }) {
                           <Calendar className="w-3.5 h-3.5" />
                           {formatPortalDate(post)}
                         </span>
-                        <span className="inline-flex items-center gap-1">
-                          <Clock className="w-3.5 h-3.5" />
-                          {post.readTime}
-                        </span>
                       </div>
 
                       <p className="text-sm text-slate-600 dark:text-slate-400 leading-relaxed line-clamp-2 mb-3">
@@ -577,10 +572,6 @@ export function BlogArticlePage({ slug, onNavigate }) {
                   <span className="inline-flex items-center gap-1">
                     <Calendar className="w-3.5 h-3.5" />
                     {formatPortalDate(post)}
-                  </span>
-                  <span className="inline-flex items-center gap-1">
-                    <Clock className="w-3.5 h-3.5" />
-                    {post.readTime}
                   </span>
                 </div>
               </header>
