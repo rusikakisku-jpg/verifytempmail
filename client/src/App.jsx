@@ -354,6 +354,21 @@ export default function App() {
         : 'Verify TempMail — Instant Disposable Email & OTP Verification Inbox';
   }, [unreadCount, currentPath]);
 
+  // Track SPA route navigation in Google Analytics 4
+  const lastGaPathRef = useRef(
+    typeof window !== 'undefined' ? normalizeAppPath(window.location.pathname) : '/'
+  );
+  useEffect(() => {
+    if (lastGaPathRef.current === currentPath) return;
+    lastGaPathRef.current = currentPath;
+    if (typeof window.gtag === 'function') {
+      window.gtag('config', 'G-50SMZGN75N', {
+        page_path: currentPath,
+        page_title: document.title,
+      });
+    }
+  }, [currentPath]);
+
   // Select and fetch message detail
   const handleSelectMessage = useCallback(
     async (id, overrideBlockImages = blockImages) => {

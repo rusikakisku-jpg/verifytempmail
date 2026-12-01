@@ -36,6 +36,22 @@
         } catch (e) {}
       })();
     </script>
+    <!-- Google tag (gtag.js) -->
+    <script async src="https://www.googletagmanager.com/gtag/js?id=G-50SMZGN75N"></script>
+    <script>
+      (function () {
+        var host = (window.location.hostname || '').toLowerCase();
+        var path = window.location.pathname || '/';
+        var isLocal = host === 'localhost' || host === '127.0.0.1' || /^\d{1,3}(\.\d{1,3}){3}$/.test(host);
+        if (host.startsWith('setup.') || (isLocal && path.startsWith('/admin'))) return;
+        window.dataLayer = window.dataLayer || [];
+        window.gtag = function () {
+          window.dataLayer.push(arguments);
+        };
+        window.gtag('js', new Date());
+        window.gtag('config', 'G-50SMZGN75N');
+      })();
+    </script>
   </head>
   <body class="bg-slate-50 text-slate-900 antialiased dark:bg-slate-950 dark:text-slate-100 selection:bg-indigo-500/20 selection:text-indigo-600 dark:selection:text-indigo-300">
     <div id="root"></div>
