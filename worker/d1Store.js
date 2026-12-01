@@ -30,7 +30,7 @@ const DEFAULT_STARTER_BLOGS = [
       'Every time you enter your personal email on an unfamiliar website, it risks being sold or leaked. Learn how disposable addresses isolate your real identity.',
     category: 'Privacy',
     readTime: '5 min read',
-    author: 'Verify TempMail Editorial',
+    author: 'Mangal',
     featured: 1,
     publishedAt: '2026-11-24T10:00:00.000Z',
     contentHtml: `<h2>Why Your Personal Email Is More Sensitive Than You Think</h2>
@@ -54,7 +54,7 @@ const DEFAULT_STARTER_BLOGS = [
       'Hidden 1x1 remote images reveal your IP address, device type, and exact open time. Discover how invisible email tracking works and how to avoid it.',
     category: 'Security',
     readTime: '6 min read',
-    author: 'Verify TempMail Editorial',
+    author: 'Mangal',
     featured: 0,
     publishedAt: '2026-11-18T10:00:00.000Z',
     contentHtml: `<h2>What Is an Email Tracking Pixel?</h2>
@@ -75,7 +75,7 @@ const DEFAULT_STARTER_BLOGS = [
       'Stop digging through long HTML marketing templates to find a 6-digit code. See how instant OTP parsing surfaces codes in one click.',
     category: 'Guides',
     readTime: '4 min read',
-    author: 'Verify TempMail Editorial',
+    author: 'Mangal',
     featured: 0,
     publishedAt: '2026-11-12T10:00:00.000Z',
     contentHtml: `<h2>Why Finding Verification Codes Takes Longer Than It Should</h2>
@@ -95,7 +95,7 @@ const DEFAULT_STARTER_BLOGS = [
       'Learn how QA engineers isolate test registrations, check verification flows, and validate OTP delivery across staging environments.',
     category: 'Guides',
     readTime: '5 min read',
-    author: 'Verify TempMail Editorial',
+    author: 'Mangal',
     featured: 0,
     publishedAt: '2026-11-05T10:00:00.000Z',
     contentHtml: `<h2>The Problem With Shared QA Test Inboxes</h2>
@@ -111,7 +111,7 @@ const DEFAULT_STARTER_BLOGS = [
       'Not sure whether you need a throwaway inbox or a forwarding alias? Compare both approaches for everyday online privacy.',
     category: 'Privacy',
     readTime: '4 min read',
-    author: 'Verify TempMail Editorial',
+    author: 'Mangal',
     featured: 0,
     publishedAt: '2026-10-29T10:00:00.000Z',
     contentHtml: `<h2>When Disposable Email Is the Right Choice</h2>
@@ -218,7 +218,7 @@ export async function ensureInitialized(db, env = {}) {
         content_html TEXT NOT NULL DEFAULT '',
         category TEXT NOT NULL DEFAULT 'Guides',
         cover_image TEXT NOT NULL DEFAULT '',
-        author TEXT NOT NULL DEFAULT 'Verify TempMail Editorial',
+        author TEXT NOT NULL DEFAULT 'Mangal',
         read_time TEXT NOT NULL DEFAULT '4 min read',
         featured INTEGER NOT NULL DEFAULT 0,
         status TEXT NOT NULL DEFAULT 'published',
@@ -293,6 +293,17 @@ export async function ensureInitialized(db, env = {}) {
         .prepare(`INSERT OR REPLACE INTO settings (key, value) VALUES ('blogs_seeded', 'true')`)
         .run();
     }
+  }
+
+  const authorMigrated = await db
+    .prepare(`SELECT value FROM settings WHERE key = 'blog_author_mangal'`)
+    .first();
+  if (!authorMigrated) {
+    await db.batch([
+      db.prepare(`UPDATE blog_posts SET author = 'Mangal' WHERE author = 'Verify TempMail Editorial'`),
+      db.prepare(`INSERT OR REPLACE INTO settings (key, value) VALUES ('blog_author_mangal', 'true')`),
+    ]);
+    invalidateBlogCache();
   }
   bootstrapDone = true;
 }
@@ -1187,7 +1198,7 @@ function mapBlogRow(r) {
     contentHtml: r.content_html || '',
     category: r.category || 'Guides',
     coverImage: r.cover_image || '',
-    author: r.author || 'Verify TempMail Editorial',
+    author: r.author || 'Mangal',
     readTime: r.read_time || '4 min read',
     featured: Boolean(r.featured),
     status: r.status || 'published',
@@ -1274,7 +1285,7 @@ export async function createBlogPost(db, env, payload = {}) {
   const status = payload.status === 'draft' ? 'draft' : 'published';
   const featured = payload.featured ? 1 : 0;
   const category = String(payload.category || 'Guides').trim().slice(0, 32) || 'Guides';
-  const author = String(payload.author || 'Verify TempMail Editorial').trim().slice(0, 64) || 'Verify TempMail Editorial';
+  const author = String(payload.author || 'Mangal').trim().slice(0, 64) || 'Mangal';
   const excerptRaw = String(payload.excerpt || '').trim();
   const excerpt =
     excerptRaw ||
@@ -1350,7 +1361,7 @@ export async function updateBlogPost(db, env, id, payload = {}) {
       : existing.category;
   const author =
     payload.author !== undefined
-      ? String(payload.author || 'Verify TempMail Editorial').trim().slice(0, 64) || 'Verify TempMail Editorial'
+      ? String(payload.author || 'Mangal').trim().slice(0, 64) || 'Mangal'
       : existing.author;
   const readTime =
     payload.readTime !== undefined

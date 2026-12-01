@@ -127,7 +127,7 @@ export default function AdminPanel({ theme, onToggleTheme }) {
     contentHtml: '<h2>Introduction</h2><p>Start writing your article here...</p>',
     category: 'Guides',
     coverImage: '',
-    author: 'Verify TempMail Editorial',
+    author: 'Mangal',
     readTime: '',
     featured: false,
     status: 'published',
@@ -458,7 +458,7 @@ export default function AdminPanel({ theme, onToggleTheme }) {
       contentHtml: post.contentHtml || '',
       category: post.category || 'Guides',
       coverImage: post.coverImage || '',
-      author: post.author || 'Verify TempMail Editorial',
+      author: post.author || 'Mangal',
       readTime: post.readTime || '',
       featured: Boolean(post.featured),
       status: post.status === 'draft' ? 'draft' : 'published',
@@ -1979,83 +1979,116 @@ export default function AdminPanel({ theme, onToggleTheme }) {
                   </button>
                 </div>
               ) : (
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                  {visibleBlogs.map((post) => (
-                    <div
-                      key={post.id}
-                      className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 flex flex-col justify-between gap-4 hover:border-teal-500/40 transition-colors"
-                    >
-                      <div className="space-y-2.5">
-                        <div className="flex flex-wrap items-center justify-between gap-2">
-                          <div className="flex flex-wrap items-center gap-1.5 text-[11px] font-bold">
-                            <span className="px-2 py-0.5 rounded-md bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200">
-                              {post.category}
-                            </span>
-                            <span
-                              className={`px-2 py-0.5 rounded-md uppercase ${
-                                post.status === 'published'
-                                  ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
-                                  : 'bg-amber-500/15 text-amber-700 dark:text-amber-300'
-                              }`}
-                            >
-                              {post.status}
-                            </span>
-                            {post.featured && (
-                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-amber-400/20 text-amber-700 dark:text-amber-300">
-                                <Sparkles className="w-3 h-3" /> Featured
+                <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 overflow-hidden">
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-left text-xs">
+                      <thead className="bg-slate-50 dark:bg-slate-950 text-slate-500 dark:text-slate-400 uppercase tracking-wider text-[11px] border-b border-slate-100 dark:border-slate-800">
+                        <tr>
+                          <th className="px-4 py-3 font-bold">Article</th>
+                          <th className="px-4 py-3 font-bold">Category</th>
+                          <th className="px-4 py-3 font-bold">Author</th>
+                          <th className="px-4 py-3 font-bold">Status</th>
+                          <th className="px-4 py-3 font-bold">Updated</th>
+                          <th className="px-4 py-3 font-bold text-right">Actions</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-100 dark:divide-slate-800/80">
+                        {visibleBlogs.map((post) => (
+                          <tr
+                            key={post.id}
+                            className="hover:bg-slate-50/70 dark:hover:bg-slate-800/40 transition-colors"
+                          >
+                            <td className="px-4 py-3.5 max-w-md">
+                              <div className="flex items-start gap-3">
+                                {post.coverImage ? (
+                                  <img
+                                    src={post.coverImage}
+                                    alt={post.title}
+                                    className="w-12 h-9 rounded-lg object-cover border border-slate-200 dark:border-slate-700 shrink-0 mt-0.5"
+                                  />
+                                ) : (
+                                  <div className="w-9 h-9 rounded-lg bg-slate-100 dark:bg-slate-800 flex items-center justify-center text-teal-600 dark:text-teal-400 shrink-0 mt-0.5">
+                                    <FileText className="w-4 h-4" />
+                                  </div>
+                                )}
+                                <div className="min-w-0">
+                                  <p className="font-bold text-xs sm:text-sm text-slate-900 dark:text-white leading-snug line-clamp-1">
+                                    {post.title}
+                                  </p>
+                                  <p className="text-[11px] font-mono text-slate-400 truncate mt-0.5">
+                                    /blog/{post.slug} • {post.readTime}
+                                  </p>
+                                </div>
+                              </div>
+                            </td>
+                            <td className="px-4 py-3.5 whitespace-nowrap">
+                              <span className="px-2.5 py-1 rounded-md bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 font-semibold">
+                                {post.category}
                               </span>
-                            )}
-                          </div>
-                          <span className="text-[11px] text-slate-400">{post.readTime}</span>
-                        </div>
-
-                        <h3 className="font-bold text-sm sm:text-base text-slate-900 dark:text-white leading-snug">
-                          {post.title}
-                        </h3>
-                        <p className="text-xs text-slate-500 dark:text-slate-400 line-clamp-2">
-                          {post.excerpt}
-                        </p>
-                        <p className="text-[11px] font-mono text-slate-400 truncate">
-                          /blog/{post.slug}
-                        </p>
-                      </div>
-
-                      <div className="pt-3 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between gap-2">
-                        <span className="text-[11px] text-slate-400">
-                          Updated {formatRelativeTime(post.updatedAt || post.publishedAt)}
-                        </span>
-                        <div className="flex items-center gap-1.5">
-                          {post.status === 'published' && (
-                            <a
-                              href={`${mainSiteUrl}/blog/${post.slug}`}
-                              target="_blank"
-                              rel="noreferrer"
-                              className="p-1.5 rounded-lg border border-slate-200 dark:border-slate-700 text-slate-500 hover:bg-slate-50 dark:hover:bg-slate-800"
-                              title="View Live"
-                            >
-                              <Eye className="w-3.5 h-3.5" />
-                            </a>
-                          )}
-                          <button
-                            type="button"
-                            onClick={() => openEditBlogEditor(post)}
-                            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 text-xs font-semibold hover:bg-slate-50 dark:hover:bg-slate-800"
-                          >
-                            <Pencil className="w-3.5 h-3.5 text-teal-600 dark:text-teal-400" />
-                            Edit
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => handleDeleteBlog(post)}
-                            className="p-1.5 rounded-lg border border-rose-200 dark:border-rose-500/30 text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-500/10"
-                            title="Delete Article"
-                          >
-                            <Trash2 className="w-3.5 h-3.5" />
-                          </button>
-                        </div>
-                      </div>
-                    </div>
-                  ))}
+                            </td>
+                            <td className="px-4 py-3.5 whitespace-nowrap font-medium text-slate-700 dark:text-slate-300">
+                              {post.author || 'Mangal'}
+                            </td>
+                            <td className="px-4 py-3.5 whitespace-nowrap">
+                              <div className="flex items-center gap-1.5">
+                                <span
+                                  className={`px-2 py-0.5 rounded-md text-[11px] font-bold uppercase ${
+                                    post.status === 'published'
+                                      ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
+                                      : 'bg-amber-500/15 text-amber-700 dark:text-amber-300'
+                                  }`}
+                                >
+                                  {post.status}
+                                </span>
+                                {post.featured && (
+                                  <span
+                                    className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-md bg-amber-400/20 text-amber-700 dark:text-amber-300 text-[10px] font-bold"
+                                    title="Featured on /blog"
+                                  >
+                                    <Sparkles className="w-3 h-3" />
+                                  </span>
+                                )}
+                              </div>
+                            </td>
+                            <td className="px-4 py-3.5 whitespace-nowrap text-slate-400">
+                              {formatRelativeTime(post.updatedAt || post.publishedAt)}
+                            </td>
+                            <td className="px-4 py-3.5 whitespace-nowrap text-right">
+                              <div className="inline-flex items-center justify-end gap-1.5">
+                                {post.status === 'published' && (
+                                  <a
+                                    href={`${mainSiteUrl}/blog/${post.slug}`}
+                                    target="_blank"
+                                    rel="noreferrer"
+                                    className="p-1.5 rounded-lg border border-slate-200 dark:border-slate-700 text-slate-500 hover:bg-slate-50 dark:hover:bg-slate-800"
+                                    title="View Live"
+                                  >
+                                    <Eye className="w-3.5 h-3.5" />
+                                  </a>
+                                )}
+                                <button
+                                  type="button"
+                                  onClick={() => openEditBlogEditor(post)}
+                                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 text-xs font-semibold hover:bg-slate-50 dark:hover:bg-slate-800"
+                                >
+                                  <Pencil className="w-3.5 h-3.5 text-teal-600 dark:text-teal-400" />
+                                  Edit
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => handleDeleteBlog(post)}
+                                  className="p-1.5 rounded-lg border border-rose-200 dark:border-rose-500/30 text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-500/10"
+                                  title="Delete Article"
+                                >
+                                  <Trash2 className="w-3.5 h-3.5" />
+                                </button>
+                              </div>
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
                 </div>
               )}
             </div>

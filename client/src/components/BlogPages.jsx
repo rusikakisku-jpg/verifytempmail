@@ -31,7 +31,7 @@ export const BLOG_POSTS = [
     date: 'November 24, 2026',
     publishedAt: '2026-11-24T10:00:00.000Z',
     featured: true,
-    author: 'Verify TempMail Editorial',
+    author: 'Mangal',
     takeaways: [
       'Your personal email address is often used as a cross-site identifier by data brokers and advertisers.',
       'Disposable addresses isolate one-time sign-ups, free trials, and downloads from your primary mailbox.',
@@ -74,7 +74,7 @@ export const BLOG_POSTS = [
     readTime: '6 min read',
     date: 'November 18, 2026',
     publishedAt: '2026-11-18T10:00:00.000Z',
-    author: 'Verify TempMail Editorial',
+    author: 'Mangal',
     sections: [
       {
         heading: 'What Is an Email Tracking Pixel?',
@@ -99,7 +99,7 @@ export const BLOG_POSTS = [
     readTime: '4 min read',
     date: 'November 12, 2026',
     publishedAt: '2026-11-12T10:00:00.000Z',
-    author: 'Verify TempMail Editorial',
+    author: 'Mangal',
     sections: [
       {
         heading: 'Instant OTP Badges & Verification Links',
@@ -118,7 +118,7 @@ export const BLOG_POSTS = [
     readTime: '5 min read',
     date: 'November 5, 2026',
     publishedAt: '2026-11-05T10:00:00.000Z',
-    author: 'Verify TempMail Editorial',
+    author: 'Mangal',
     sections: [
       {
         heading: 'Isolated Mailboxes for Every Test Run',
@@ -137,7 +137,7 @@ export const BLOG_POSTS = [
     readTime: '4 min read',
     date: 'October 29, 2026',
     publishedAt: '2026-10-29T10:00:00.000Z',
-    author: 'Verify TempMail Editorial',
+    author: 'Mangal',
     sections: [
       {
         heading: 'When Disposable Email Is the Right Choice',
