@@ -530,15 +530,15 @@ export default function AdminPanel({ theme, onToggleTheme }) {
   const navItems = [
     {
       id: 'domains',
-      label: 'Temp Mail Domains',
-      desc: 'Main guard & MX pool',
+      label: 'Dashboard & Domains',
+      desc: 'Overview, guard & MX pool',
       icon: Globe,
       badge: overview?.customDomains?.filter((d) => d.isActive).length ?? 0,
     },
     {
       id: 'mailboxes',
       label: 'Mailboxes & Inbox',
-      desc: 'Generate & receive',
+      desc: 'Active inboxes & messages',
       icon: Mail,
       badge: overview?.mailboxes?.length ?? 0,
     },
@@ -564,20 +564,20 @@ export default function AdminPanel({ theme, onToggleTheme }) {
       {/* Sidebar Brand */}
       <div className="h-16 px-5 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2 shrink-0">
         <div className="flex items-center gap-2.5 min-w-0">
-          <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-indigo-600 to-cyan-500 flex items-center justify-center text-white shadow-sm shrink-0">
+          <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-teal-600 to-emerald-500 flex items-center justify-center text-white shadow-sm shrink-0">
             <ShieldCheck className="w-5 h-5" />
           </div>
           <div className="min-w-0">
             <p className="font-extrabold text-sm text-slate-900 dark:text-white leading-none truncate">
-              Verify <span className="text-indigo-600 dark:text-indigo-400">Admin</span>
+              Verify <span className="text-teal-600 dark:text-teal-400">Admin</span>
             </p>
-            <p className="text-[11px] text-slate-400 mt-1 truncate">Control Dashboard</p>
+            <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1 truncate">Control Dashboard</p>
           </div>
         </div>
         <button
           type="button"
           onClick={() => setSidebarOpen(false)}
-          className="lg:hidden p-1.5 rounded-lg text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800"
+          className="lg:hidden p-1.5 rounded-lg text-slate-400 hover:bg-slate-200/70 dark:hover:bg-slate-800"
           aria-label="Close sidebar"
         >
           <X className="w-4 h-4" />
@@ -585,8 +585,8 @@ export default function AdminPanel({ theme, onToggleTheme }) {
       </div>
 
       {/* Navigation Links */}
-      <div className="flex-1 px-3 py-4 space-y-1 overflow-y-auto">
-        <p className="px-3 pb-2 text-[10px] font-bold uppercase tracking-widest text-slate-400">
+      <div className="flex-1 px-3 py-4 space-y-1.5 overflow-y-auto">
+        <p className="px-3 pb-1.5 text-[10px] font-bold uppercase tracking-widest text-slate-400">
           Management
         </p>
         {navItems.map((item) => {
@@ -600,17 +600,17 @@ export default function AdminPanel({ theme, onToggleTheme }) {
                 setTab(item.id);
                 setSidebarOpen(false);
               }}
-              className={`w-full flex items-center justify-between gap-2.5 px-3 py-2.5 rounded-xl text-left transition-all ${
+              className={`w-full flex items-center justify-between gap-2.5 px-3 py-2.5 rounded-xl text-left border transition-all ${
                 active
-                  ? 'bg-indigo-600 text-white shadow-md shadow-indigo-600/20'
-                  : 'text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800/70'
+                  ? 'bg-white dark:bg-slate-800 text-slate-900 dark:text-white border-teal-500/40 shadow-sm ring-1 ring-teal-500/15'
+                  : 'text-slate-700 dark:text-slate-300 border-transparent hover:bg-white/75 dark:hover:bg-slate-800/70'
               }`}
             >
               <div className="flex items-center gap-2.5 min-w-0">
-                <Icon className={`w-4 h-4 shrink-0 ${active ? 'text-white' : 'text-slate-400'}`} />
+                <Icon className={`w-4 h-4 shrink-0 ${active ? 'text-teal-600 dark:text-teal-400' : 'text-slate-400'}`} />
                 <div className="min-w-0">
                   <p className="text-xs sm:text-sm font-semibold truncate leading-tight">{item.label}</p>
-                  <p className={`text-[10px] truncate mt-0.5 ${active ? 'text-indigo-100' : 'text-slate-400'}`}>
+                  <p className={`text-[10px] truncate mt-0.5 ${active ? 'text-slate-500 dark:text-slate-300' : 'text-slate-400'}`}>
                     {item.desc}
                   </p>
                 </div>
@@ -619,8 +619,8 @@ export default function AdminPanel({ theme, onToggleTheme }) {
                 <span
                   className={`px-2 py-0.5 rounded-md text-[11px] font-bold font-mono shrink-0 ${
                     active
-                      ? 'bg-white/20 text-white'
-                      : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300'
+                      ? 'bg-teal-600 text-white dark:bg-teal-500 dark:text-slate-950'
+                      : 'bg-slate-200/80 dark:bg-slate-800 text-slate-700 dark:text-slate-300'
                   }`}
                 >
                   {item.badge}
@@ -648,7 +648,7 @@ export default function AdminPanel({ theme, onToggleTheme }) {
 
         <a
           href={mainSiteUrl}
-          className="w-full flex items-center justify-between px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-800 text-xs font-semibold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
+          className="w-full flex items-center justify-between px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-800 bg-white/70 dark:bg-slate-900 text-xs font-semibold text-slate-700 dark:text-slate-300 hover:bg-white dark:hover:bg-slate-800 transition-colors"
         >
           <span>Open Main Site</span>
           <ExternalLink className="w-3.5 h-3.5 text-slate-400" />
@@ -667,9 +667,9 @@ export default function AdminPanel({ theme, onToggleTheme }) {
   );
 
   return (
-    <div className="min-h-screen flex bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100">
+    <div className="min-h-screen flex bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 selection:bg-amber-300 selection:text-slate-950 dark:selection:bg-amber-400 dark:selection:text-slate-950">
       {/* Desktop Sticky Sidebar */}
-      <aside className="hidden lg:flex lg:flex-col lg:w-64 lg:shrink-0 sticky top-0 h-screen border-r border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/95">
+      <aside className="hidden lg:flex lg:flex-col lg:w-64 lg:shrink-0 sticky top-0 h-screen border-r border-slate-200 dark:border-slate-800 bg-slate-100/85 dark:bg-slate-900/95">
         <SidebarContent />
       </aside>
 
@@ -680,7 +680,7 @@ export default function AdminPanel({ theme, onToggleTheme }) {
             className="fixed inset-0 bg-slate-950/60 backdrop-blur-sm"
             onClick={() => setSidebarOpen(false)}
           />
-          <aside className="relative z-10 w-72 max-w-[85vw] h-full bg-white dark:bg-slate-900 border-r border-slate-200 dark:border-slate-800 shadow-2xl">
+          <aside className="relative z-10 w-72 max-w-[85vw] h-full bg-slate-100 dark:bg-slate-900 border-r border-slate-200 dark:border-slate-800 shadow-2xl">
             <SidebarContent />
           </aside>
         </div>
@@ -711,7 +711,7 @@ export default function AdminPanel({ theme, onToggleTheme }) {
               disabled={loadingOverview}
               className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-xs font-semibold hover:bg-slate-100 dark:hover:bg-slate-800"
             >
-              <RefreshCw className={`w-3.5 h-3.5 ${loadingOverview ? 'animate-spin text-indigo-500' : ''}`} />
+              <RefreshCw className={`w-3.5 h-3.5 ${loadingOverview ? 'animate-spin text-teal-500' : ''}`} />
               <span className="hidden sm:inline">Refresh</span>
             </button>
 
@@ -738,43 +738,44 @@ export default function AdminPanel({ theme, onToggleTheme }) {
             </div>
           )}
 
-          {/* KPI Cards */}
-          <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-            {[
-              {
-                label: 'Custom Mail Domains',
-                val: overview?.customDomains?.filter((d) => d.isActive).length ?? 0,
-                sub: `${overview?.customDomains?.length ?? 0} total configured`,
-              },
-              {
-                label: 'Active Custom Inboxes',
-                val: overview?.mailboxes?.length ?? 0,
-                sub: 'Synced with main site',
-              },
-              {
-                label: 'Received Messages',
-                val: overview?.recentMessages?.length ?? 0,
-                sub: `TTL ${overview?.settings?.ttlMinutes || 60} mins`,
-              },
-              {
-                label: 'Main UI Domain Guard',
-                val: overview?.settings?.mainDomain || overview?.detectedHost || 'Active',
-                sub: 'UI-only (mail blocked)',
-              },
-            ].map((k) => (
-              <div
-                key={k.label}
-                className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4"
-              >
-                <p className="text-xs font-semibold text-slate-500 dark:text-slate-400">{k.label}</p>
-                <p className="mt-1 text-lg sm:text-2xl font-extrabold truncate">{k.val}</p>
-                <p className="mt-0.5 text-[11px] text-slate-400">{k.sub}</p>
-              </div>
-            ))}
-          </div>
-
-        {/* TAB 1: DOMAINS */}
+        {/* TAB 1: DASHBOARD & DOMAINS */}
         {tab === 'domains' && (
+          <div className="space-y-6">
+            {/* KPI Cards (Dashboard Only) */}
+            <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+              {[
+                {
+                  label: 'Custom Mail Domains',
+                  val: overview?.customDomains?.filter((d) => d.isActive).length ?? 0,
+                  sub: `${overview?.customDomains?.length ?? 0} total configured`,
+                },
+                {
+                  label: 'Active Custom Inboxes',
+                  val: overview?.mailboxes?.length ?? 0,
+                  sub: 'Synced with main site',
+                },
+                {
+                  label: 'Received Messages',
+                  val: overview?.recentMessages?.length ?? 0,
+                  sub: `TTL ${overview?.settings?.ttlMinutes || 60} mins`,
+                },
+                {
+                  label: 'Main UI Domain Guard',
+                  val: overview?.settings?.mainDomain || overview?.detectedHost || 'Active',
+                  sub: 'UI-only (mail blocked)',
+                },
+              ].map((k) => (
+                <div
+                  key={k.label}
+                  className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4"
+                >
+                  <p className="text-xs font-semibold text-slate-500 dark:text-slate-400">{k.label}</p>
+                  <p className="mt-1 text-lg sm:text-2xl font-extrabold truncate">{k.val}</p>
+                  <p className="mt-0.5 text-[11px] text-slate-400">{k.sub}</p>
+                </div>
+              ))}
+            </div>
+
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
             {/* Left: Main Domain Guard + Add Domain */}
             <div className="lg:col-span-5 space-y-6">
@@ -1023,59 +1024,24 @@ export default function AdminPanel({ theme, onToggleTheme }) {
               </div>
             </div>
           </div>
+          </div>
         )}
 
-        {/* TAB 2: GENERATOR & LIVE RECEIVER */}
+        {/* TAB 2: ACTIVE INBOXES & LIVE RECEIVER */}
         {tab === 'mailboxes' && (
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-            {/* Left Column: Generator + Mailbox List */}
-            <div className="lg:col-span-5 space-y-6">
-              <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5">
-                <h2 className="font-bold text-base mb-3 flex items-center gap-2">
-                  <Plus className="w-4 h-4 text-indigo-500" />
-                  Generate Temp Mail Address
-                </h2>
-                <form onSubmit={handleGenerateMailbox} className="space-y-3">
-                  <div className="flex flex-col sm:flex-row gap-2">
-                    <input
-                      type="text"
-                      value={genUsername}
-                      onChange={(e) => setGenUsername(e.target.value)}
-                      placeholder="prefix (blank = random)"
-                      className="flex-1 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3 py-2 text-sm font-mono outline-none focus:border-indigo-500"
-                    />
-                    <select
-                      value={genDomain}
-                      onChange={(e) => setGenDomain(e.target.value)}
-                      className="rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3 py-2 text-sm font-mono outline-none focus:border-indigo-500"
-                    >
-                      {allAvailableGenDomains.map((item) => (
-                        <option key={item.domain} value={item.domain}>
-                          @{item.domain} ({item.tag})
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                  <button
-                    type="submit"
-                    disabled={generating || !genDomain}
-                    className="w-full py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold disabled:opacity-50"
-                  >
-                    {generating ? 'Generating...' : 'Generate & Open Inbox'}
-                  </button>
-                </form>
-              </div>
-
+            {/* Left Column: Active Mailbox List */}
+            <div className="lg:col-span-5">
               <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5">
                 <h2 className="font-bold text-base mb-3">
                   Active Custom Mailboxes ({overview?.mailboxes?.length || 0})
                 </h2>
                 {!overview?.mailboxes?.length ? (
-                  <p className="text-xs text-slate-400 py-6 text-center">
-                    No custom-domain mailboxes active yet. Generate one above or on the main site.
+                  <p className="text-xs text-slate-400 py-8 text-center">
+                    No custom-domain mailboxes active yet. Inboxes appear automatically when generated on the main site.
                   </p>
                 ) : (
-                  <div className="space-y-2 max-h-[380px] overflow-y-auto">
+                  <div className="space-y-2 max-h-[520px] overflow-y-auto">
                     {overview.mailboxes.map((mb) => {
                       const active = mb.address === activeAdminAddress;
                       return (
@@ -1138,10 +1104,10 @@ export default function AdminPanel({ theme, onToggleTheme }) {
                 <div className="flex-1 flex flex-col items-center justify-center text-center text-slate-400 p-8">
                   <Inbox className="w-10 h-10 mb-2" />
                   <p className="text-sm font-semibold text-slate-600 dark:text-slate-300">
-                    Select or generate a mailbox to inspect incoming emails
+                    Select an active mailbox to inspect incoming emails
                   </p>
                   <p className="text-xs mt-1 max-w-sm">
-                    Custom domain addresses generated on the main site or here share the same live inbox engine.
+                    Custom domain addresses generated on the main site appear here with live incoming emails.
                   </p>
                 </div>
               ) : (
