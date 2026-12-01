@@ -253,38 +253,24 @@ export function BlogIndexPage({ onNavigate }) {
     });
   }, [posts, activeCategory, searchQuery]);
 
-  const showSpotlight = !searchQuery.trim() && activeCategory === 'All' && filtered.length > 0;
-  const featuredPost = showSpotlight
-    ? filtered.find((p) => p.featured) || filtered[0]
-    : null;
-  const gridPosts = featuredPost
-    ? filtered.filter((p) => p.slug !== featuredPost.slug)
-    : filtered;
-
   return (
     <section className="py-8 sm:py-12">
-      <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8">
-        {/* Top Nav Row */}
-        <div className="mb-8 flex flex-wrap items-center justify-between gap-3">
+      <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8">
+        {/* Breadcrumb */}
+        <nav aria-label="Breadcrumb" className="mb-6 flex items-center gap-2 text-xs sm:text-sm font-medium text-slate-500 dark:text-slate-400">
           <a
             href="/"
             onClick={(e) => handleSpaLinkClick(e, '/', onNavigate)}
-            className="inline-flex items-center gap-2 px-4 py-2 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800 text-xs sm:text-sm font-semibold text-slate-700 dark:text-slate-200 shadow-sm transition-colors"
+            className="hover:text-indigo-600 dark:hover:text-indigo-400 transition-colors"
           >
-            <ArrowLeft className="w-4 h-4 text-indigo-500" />
-            <span>Back to Inbox</span>
+            Home
           </a>
-
-          <span className="text-xs font-medium text-slate-500 dark:text-slate-400">
-            <a href="/" onClick={(e) => handleSpaLinkClick(e, '/', onNavigate)} className="hover:text-indigo-500">
-              Home
-            </a>{' '}
-            / <strong className="text-slate-900 dark:text-white">Blog</strong>
-          </span>
-        </div>
+          <span className="text-slate-300 dark:text-slate-700">/</span>
+          <span className="font-bold text-slate-900 dark:text-white">Blog</span>
+        </nav>
 
         {/* Hero Editorial Header + Search */}
-        <div className="rounded-3xl border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900 p-6 sm:p-10 mb-8 shadow-sm relative overflow-hidden">
+        <div className="rounded-3xl border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900 p-6 sm:p-8 mb-8 shadow-sm relative overflow-hidden">
           <div className="absolute -top-24 -right-24 w-72 h-72 rounded-full bg-indigo-500/10 blur-3xl pointer-events-none" />
           <div className="relative flex flex-col lg:flex-row lg:items-end justify-between gap-6">
             <div className="max-w-2xl">
@@ -292,10 +278,10 @@ export function BlogIndexPage({ onNavigate }) {
                 <BookOpen className="w-3.5 h-3.5" />
                 <span>Verify TempMail Editorial</span>
               </div>
-              <h1 className="text-3xl sm:text-4xl lg:text-5xl font-extrabold tracking-tight text-slate-900 dark:text-white leading-[1.15]">
+              <h1 className="text-2xl sm:text-4xl font-extrabold tracking-tight text-slate-900 dark:text-white leading-[1.15]">
                 Privacy, Email Security &amp; Developer Guides
               </h1>
-              <p className="mt-3 text-sm sm:text-base text-slate-600 dark:text-slate-400 leading-relaxed">
+              <p className="mt-2.5 text-sm sm:text-base text-slate-600 dark:text-slate-400 leading-relaxed">
                 In-depth articles on protecting your primary inbox from spam, blocking tracking pixels, and automating OTP verification safely.
               </p>
             </div>
@@ -343,97 +329,11 @@ export function BlogIndexPage({ onNavigate }) {
           </div>
         </div>
 
-        {/* Featured Article Spotlight */}
-        {featuredPost && (
-          <article className="group mb-8 rounded-3xl border border-slate-200/90 dark:border-slate-800 bg-white dark:bg-slate-900 overflow-hidden shadow-sm hover:shadow-md hover:border-indigo-500/40 transition-all grid grid-cols-1 lg:grid-cols-12">
-            <a
-              href={`/blog/${featuredPost.slug}`}
-              onClick={(e) => handleSpaLinkClick(e, `/blog/${featuredPost.slug}`, onNavigate)}
-              className="lg:col-span-5 relative min-h-[220px] lg:min-h-[300px] bg-gradient-to-br from-slate-900 via-indigo-950 to-slate-900 flex items-center justify-center overflow-hidden"
-            >
-              {featuredPost.coverImage ? (
-                <img
-                  src={featuredPost.coverImage}
-                  alt={featuredPost.title}
-                  className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
-                />
-              ) : (
-                <div className="p-8 text-center space-y-3">
-                  <div className="w-14 h-14 mx-auto rounded-2xl bg-white/10 border border-white/15 flex items-center justify-center text-teal-300">
-                    <Sparkles className="w-7 h-7" />
-                  </div>
-                  <p className="text-xs font-bold uppercase tracking-widest text-teal-300">
-                    Featured Guide
-                  </p>
-                  <p className="text-xs text-slate-300 max-w-xs mx-auto">
-                    {featuredPost.category} • {featuredPost.readTime}
-                  </p>
-                </div>
-              )}
-              <span className="absolute top-4 left-4 inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-amber-400 text-slate-950 text-[11px] font-extrabold uppercase tracking-wide shadow">
-                <Sparkles className="w-3 h-3" /> Featured
-              </span>
-            </a>
-
-            <div className="lg:col-span-7 p-6 sm:p-8 lg:p-10 flex flex-col justify-between">
-              <div>
-                <div className="flex flex-wrap items-center gap-3 text-xs mb-3">
-                  <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 font-bold">
-                    <Tag className="w-3 h-3" />
-                    {featuredPost.category}
-                  </span>
-                  <span className="text-slate-400 flex items-center gap-1">
-                    <Calendar className="w-3.5 h-3.5" />
-                    {formatPostDate(featuredPost)}
-                  </span>
-                  <span className="text-slate-400 flex items-center gap-1">
-                    <Clock className="w-3.5 h-3.5" />
-                    {featuredPost.readTime}
-                  </span>
-                </div>
-
-                <h2 className="text-xl sm:text-2xl lg:text-3xl font-extrabold text-slate-900 dark:text-white leading-snug group-hover:text-indigo-600 dark:group-hover:text-indigo-400 transition-colors">
-                  <a
-                    href={`/blog/${featuredPost.slug}`}
-                    onClick={(e) => handleSpaLinkClick(e, `/blog/${featuredPost.slug}`, onNavigate)}
-                  >
-                    {featuredPost.title}
-                  </a>
-                </h2>
-
-                <p className="mt-3 text-sm sm:text-base text-slate-600 dark:text-slate-400 leading-relaxed line-clamp-3">
-                  {featuredPost.excerpt}
-                </p>
-              </div>
-
-              <div className="mt-6 pt-5 border-t border-slate-100 dark:border-slate-800 flex flex-wrap items-center justify-between gap-3">
-                <div className="flex items-center gap-2 text-xs text-slate-500 dark:text-slate-400">
-                  <div className="w-7 h-7 rounded-full bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 flex items-center justify-center">
-                    <User className="w-3.5 h-3.5" />
-                  </div>
-                  <span className="font-semibold text-slate-700 dark:text-slate-200">
-                    {featuredPost.author}
-                  </span>
-                </div>
-
-                <a
-                  href={`/blog/${featuredPost.slug}`}
-                  onClick={(e) => handleSpaLinkClick(e, `/blog/${featuredPost.slug}`, onNavigate)}
-                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs sm:text-sm font-semibold shadow-sm transition-colors"
-                >
-                  Read Full Article
-                  <ArrowRight className="w-4 h-4" />
-                </a>
-              </div>
-            </div>
-          </article>
-        )}
-
-        {/* Articles Grid */}
+        {/* Articles List View */}
         {loading && posts.length === 0 ? (
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+          <div className="space-y-4">
             {[1, 2, 3].map((n) => (
-              <div key={n} className="h-72 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 animate-pulse" />
+              <div key={n} className="h-40 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 animate-pulse" />
             ))}
           </div>
         ) : filtered.length === 0 ? (
@@ -445,57 +345,68 @@ export function BlogIndexPage({ onNavigate }) {
             </p>
           </div>
         ) : (
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-            {gridPosts.map((post) => {
+          <div className="space-y-4">
+            {filtered.map((post) => {
               const accentClass =
                 CATEGORY_ACCENTS[post.category] || CATEGORY_ACCENTS.Guides;
               return (
                 <article
                   key={post.slug}
-                  className="group rounded-2xl border border-slate-200/90 dark:border-slate-800 bg-white dark:bg-slate-900 overflow-hidden flex flex-col justify-between hover:border-indigo-500/40 transition-all shadow-sm hover:shadow-md"
+                  className="group rounded-2xl border border-slate-200/90 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 sm:p-6 flex flex-col sm:flex-row gap-5 items-stretch hover:border-indigo-500/40 transition-all shadow-sm hover:shadow-md"
                 >
-                  <div>
-                    <a
-                      href={`/blog/${post.slug}`}
-                      onClick={(e) => handleSpaLinkClick(e, `/blog/${post.slug}`, onNavigate)}
-                      className="block"
-                    >
-                      {post.coverImage ? (
-                        <div className="h-44 overflow-hidden bg-slate-100 dark:bg-slate-800">
-                          <img
-                            src={post.coverImage}
-                            alt={post.title}
-                            className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
-                          />
-                        </div>
-                      ) : (
-                        <div
-                          className={`h-24 px-5 flex items-center justify-between bg-gradient-to-br border-b ${accentClass}`}
-                        >
-                          <span className="inline-flex items-center gap-1.5 text-xs font-extrabold uppercase tracking-wider">
-                            <Tag className="w-3.5 h-3.5" />
-                            {post.category}
-                          </span>
-                          <span className="text-xs font-semibold opacity-80 flex items-center gap-1">
-                            <Clock className="w-3.5 h-3.5" />
-                            {post.readTime}
-                          </span>
-                        </div>
-                      )}
-                    </a>
+                  {/* Thumbnail / Category Tile */}
+                  <a
+                    href={`/blog/${post.slug}`}
+                    onClick={(e) => handleSpaLinkClick(e, `/blog/${post.slug}`, onNavigate)}
+                    className="sm:w-52 shrink-0 rounded-xl overflow-hidden block"
+                  >
+                    {post.coverImage ? (
+                      <div className="h-40 sm:h-full min-h-[140px] bg-slate-100 dark:bg-slate-800">
+                        <img
+                          src={post.coverImage}
+                          alt={post.title}
+                          className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
+                        />
+                      </div>
+                    ) : (
+                      <div
+                        className={`h-28 sm:h-full min-h-[120px] px-4 py-4 flex flex-col justify-between bg-gradient-to-br border rounded-xl ${accentClass}`}
+                      >
+                        <span className="inline-flex items-center gap-1.5 text-xs font-extrabold uppercase tracking-wider">
+                          <Tag className="w-3.5 h-3.5" />
+                          {post.category}
+                        </span>
+                        <span className="text-xs font-semibold opacity-85 flex items-center gap-1">
+                          <Clock className="w-3.5 h-3.5" />
+                          {post.readTime}
+                        </span>
+                      </div>
+                    )}
+                  </a>
 
-                    <div className="p-6 pb-4">
-                      {post.coverImage && (
-                        <div className="flex items-center justify-between gap-2 text-xs mb-3">
-                          <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 font-bold">
-                            <Tag className="w-3 h-3" />
-                            {post.category}
+                  {/* Article Summary Content */}
+                  <div className="flex-1 min-w-0 flex flex-col justify-between">
+                    <div>
+                      <div className="flex flex-wrap items-center gap-2 text-xs mb-2.5">
+                        {post.featured && (
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-amber-400/20 text-amber-700 dark:text-amber-300 font-bold uppercase text-[11px]">
+                            <Sparkles className="w-3 h-3" /> Featured
                           </span>
-                          <span className="text-slate-400 font-medium">{post.readTime}</span>
-                        </div>
-                      )}
+                        )}
+                        <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-md bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 font-bold">
+                          {post.category}
+                        </span>
+                        <span className="text-slate-400 flex items-center gap-1">
+                          <Calendar className="w-3.5 h-3.5" />
+                          {formatPostDate(post)}
+                        </span>
+                        <span className="text-slate-400 flex items-center gap-1">
+                          <Clock className="w-3.5 h-3.5" />
+                          {post.readTime}
+                        </span>
+                      </div>
 
-                      <h2 className="text-lg font-bold text-slate-900 dark:text-white leading-snug group-hover:text-indigo-600 dark:group-hover:text-indigo-400 transition-colors">
+                      <h2 className="text-lg sm:text-xl font-extrabold text-slate-900 dark:text-white leading-snug group-hover:text-indigo-600 dark:group-hover:text-indigo-400 transition-colors">
                         <a
                           href={`/blog/${post.slug}`}
                           onClick={(e) => handleSpaLinkClick(e, `/blog/${post.slug}`, onNavigate)}
@@ -504,25 +415,30 @@ export function BlogIndexPage({ onNavigate }) {
                         </a>
                       </h2>
 
-                      <p className="mt-2.5 text-sm text-slate-600 dark:text-slate-400 leading-relaxed line-clamp-3">
+                      <p className="mt-2 text-sm text-slate-600 dark:text-slate-400 leading-relaxed line-clamp-2">
                         {post.excerpt}
                       </p>
                     </div>
-                  </div>
 
-                  <div className="px-6 py-4 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between text-xs">
-                    <span className="text-slate-400 flex items-center gap-1.5">
-                      <Calendar className="w-3.5 h-3.5" />
-                      {formatPostDate(post)}
-                    </span>
-                    <a
-                      href={`/blog/${post.slug}`}
-                      onClick={(e) => handleSpaLinkClick(e, `/blog/${post.slug}`, onNavigate)}
-                      className="inline-flex items-center gap-1 font-bold text-indigo-600 dark:text-indigo-400 hover:underline"
-                    >
-                      Read Article
-                      <ArrowRight className="w-3.5 h-3.5" />
-                    </a>
+                    <div className="mt-4 pt-3.5 border-t border-slate-100 dark:border-slate-800 flex flex-wrap items-center justify-between gap-3 text-xs">
+                      <div className="flex items-center gap-2 text-slate-500 dark:text-slate-400">
+                        <div className="w-6 h-6 rounded-full bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 flex items-center justify-center">
+                          <User className="w-3.5 h-3.5" />
+                        </div>
+                        <span className="font-semibold text-slate-700 dark:text-slate-300">
+                          {post.author}
+                        </span>
+                      </div>
+
+                      <a
+                        href={`/blog/${post.slug}`}
+                        onClick={(e) => handleSpaLinkClick(e, `/blog/${post.slug}`, onNavigate)}
+                        className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-800 group-hover:bg-indigo-600 group-hover:text-white text-slate-700 dark:text-slate-200 font-bold transition-colors"
+                      >
+                        Read Article
+                        <ArrowRight className="w-3.5 h-3.5" />
+                      </a>
+                    </div>
                   </div>
                 </article>
               );
