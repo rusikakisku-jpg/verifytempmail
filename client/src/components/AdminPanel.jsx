@@ -2021,6 +2021,7 @@ export default function AdminPanel({ theme, onToggleTheme }) {
                     <table className="w-full text-left text-xs">
                       <thead className="bg-slate-50 dark:bg-slate-950 text-slate-500 dark:text-slate-400 uppercase tracking-wider text-[11px] border-b border-slate-100 dark:border-slate-800">
                         <tr>
+                          <th className="px-4 py-3 font-bold w-14 text-center">S.No</th>
                           <th className="px-4 py-3 font-bold">Article</th>
                           <th className="px-4 py-3 font-bold">Category</th>
                           <th className="px-4 py-3 font-bold">Author</th>
@@ -2030,11 +2031,14 @@ export default function AdminPanel({ theme, onToggleTheme }) {
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-slate-100 dark:divide-slate-800/80">
-                        {visibleBlogs.map((post) => (
+                        {visibleBlogs.map((post, idx) => (
                           <tr
                             key={post.id}
                             className="hover:bg-slate-50/70 dark:hover:bg-slate-800/40 transition-colors"
                           >
+                            <td className="px-4 py-3.5 whitespace-nowrap text-center font-mono font-bold text-slate-500 dark:text-slate-400 tabular-nums">
+                              {idx + 1}
+                            </td>
                             <td className="px-4 py-3.5 max-w-md">
                               <div className="flex items-start gap-3">
                                 {post.coverImage ? (
