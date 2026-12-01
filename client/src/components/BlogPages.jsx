@@ -7,11 +7,36 @@ import {
   Lightbulb,
   Search,
   Mail,
+  ChevronLeft,
+  ChevronRight,
 } from 'lucide-react';
 import { handleSpaLinkClick } from './InfoPages';
 import { fetchBlogs, fetchBlogBySlug } from '../utils/api';
 
 export const BLOG_POSTS = [];
+export const BLOGS_PER_PAGE = 10;
+
+function parsePageFromUrl() {
+  if (typeof window === 'undefined') return 1;
+  const raw = Number.parseInt(new URLSearchParams(window.location.search).get('page') || '1', 10);
+  return Number.isFinite(raw) && raw >= 1 ? raw : 1;
+}
+
+function getPaginationItems(currentPage, totalPages) {
+  if (totalPages <= 7) {
+    return Array.from({ length: totalPages }, (_, i) => i + 1);
+  }
+  const pages = new Set([1, totalPages, currentPage - 1, currentPage, currentPage + 1]);
+  const sorted = [...pages].filter((p) => p >= 1 && p <= totalPages).sort((a, b) => a - b);
+  const items = [];
+  for (let i = 0; i < sorted.length; i += 1) {
+    if (i > 0 && sorted[i] - sorted[i - 1] > 1) {
+      items.push('...');
+    }
+    items.push(sorted[i]);
+  }
+  return items;
+}
 
 export function getBlogPost(slug) {
   return BLOG_POSTS.find((p) => p.slug === slug) || null;
@@ -165,6 +190,18 @@ export function BlogIndexPage({ onNavigate }) {
     if (typeof window === 'undefined') return '';
     return new URLSearchParams(window.location.search).get('q') || '';
   });
+  const [currentPage, setCurrentPage] = useState(parsePageFromUrl);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return undefined;
+    const handlePopState = () => {
+      const params = new URLSearchParams(window.location.search);
+      setSearchQuery(params.get('q') || '');
+      setCurrentPage(parsePageFromUrl());
+    };
+    window.addEventListener('popstate', handlePopState);
+    return () => window.removeEventListener('popstate', handlePopState);
+  }, []);
 
   useEffect(() => {
     let mounted = true;
@@ -195,6 +232,51 @@ export function BlogIndexPage({ onNavigate }) {
       );
     });
   }, [posts, searchQuery]);
+
+  const totalPages = Math.max(1, Math.ceil(filtered.length / BLOGS_PER_PAGE));
+  const safePage = Math.min(Math.max(1, currentPage), totalPages);
+  const startIdx = (safePage - 1) * BLOGS_PER_PAGE;
+  const paginatedPosts = useMemo(
+    () => filtered.slice(startIdx, startIdx + BLOGS_PER_PAGE),
+    [filtered, startIdx]
+  );
+  const paginationItems = useMemo(
+    () => getPaginationItems(safePage, totalPages),
+    [safePage, totalPages]
+  );
+
+  const syncBlogUrl = (nextPage, { push = false } = {}) => {
+    if (typeof window === 'undefined') return;
+    const url = new URL(window.location.href);
+    if (nextPage > 1) {
+      url.searchParams.set('page', String(nextPage));
+    } else {
+      url.searchParams.delete('page');
+    }
+    const nextUrl = `${url.pathname}${url.search}${url.hash}`;
+    const currentUrl = `${window.location.pathname}${window.location.search}${window.location.hash}`;
+    if (nextUrl === currentUrl) return;
+    if (push) {
+      window.history.pushState({}, '', nextUrl);
+    } else {
+      window.history.replaceState({}, '', nextUrl);
+    }
+  };
+
+  const handlePageChange = (nextPage) => {
+    const clamped = Math.min(Math.max(1, nextPage), totalPages);
+    setCurrentPage(clamped);
+    syncBlogUrl(clamped, { push: true });
+    if (typeof window !== 'undefined') {
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+  };
+
+  const handleSearchChange = (value) => {
+    setSearchQuery(value);
+    setCurrentPage(1);
+    syncBlogUrl(1, { push: false });
+  };
 
   return (
     <section className="py-4 sm:py-6 pb-12">
@@ -231,7 +313,7 @@ export function BlogIndexPage({ onNavigate }) {
               {searchQuery.trim() && (
                 <button
                   type="button"
-                  onClick={() => setSearchQuery('')}
+                  onClick={() => handleSearchChange('')}
                   className="text-xs font-bold text-blue-600 dark:text-blue-400 hover:underline shrink-0"
                 >
                   Clear Search
@@ -262,8 +344,9 @@ export function BlogIndexPage({ onNavigate }) {
                 </p>
               </div>
             ) : (
-              <div className="flex flex-col gap-7">
-                {filtered.map((post) => (
+              <>
+                <div className="flex flex-col gap-7">
+                  {paginatedPosts.map((post) => (
                   <article
                     key={post.slug}
                     className="flex flex-col gap-3.5 pb-6 border-b border-slate-200 dark:border-slate-800 last:border-b-0 last:pb-0"
@@ -315,8 +398,64 @@ export function BlogIndexPage({ onNavigate }) {
                       </a>
                     </div>
                   </article>
-                ))}
-              </div>
+                  ))}
+                </div>
+
+                {totalPages > 1 && (
+                  <div className="mt-8 pt-6 border-t border-slate-200 dark:border-slate-800 flex flex-col sm:flex-row items-center justify-between gap-4">
+                    <p className="text-xs font-medium text-slate-500 dark:text-slate-400">
+                      Showing {startIdx + 1}–{Math.min(startIdx + BLOGS_PER_PAGE, filtered.length)} of{' '}
+                      {filtered.length} articles
+                    </p>
+                    <nav aria-label="Blog pagination" className="flex items-center gap-1.5 flex-wrap justify-center">
+                      <button
+                        type="button"
+                        onClick={() => handlePageChange(safePage - 1)}
+                        disabled={safePage === 1}
+                        className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 text-xs font-bold text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-800 hover:border-blue-500 hover:text-blue-600 dark:hover:text-blue-400 disabled:opacity-45 disabled:pointer-events-none transition-colors"
+                      >
+                        <ChevronLeft className="w-3.5 h-3.5" />
+                        Previous
+                      </button>
+
+                      {paginationItems.map((item, idx) =>
+                        item === '...' ? (
+                          <span
+                            key={`ellipsis-${idx}`}
+                            className="px-2 py-1 text-xs font-bold text-slate-400 dark:text-slate-500 select-none"
+                          >
+                            ...
+                          </span>
+                        ) : (
+                          <button
+                            key={item}
+                            type="button"
+                            onClick={() => handlePageChange(item)}
+                            aria-current={item === safePage ? 'page' : undefined}
+                            className={`min-w-[34px] h-[34px] px-2.5 rounded-lg border text-xs font-bold transition-colors ${
+                              item === safePage
+                                ? 'bg-blue-600 border-blue-600 text-white shadow-sm'
+                                : 'bg-white dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:border-blue-500 hover:text-blue-600 dark:hover:text-blue-400'
+                            }`}
+                          >
+                            {item}
+                          </button>
+                        )
+                      )}
+
+                      <button
+                        type="button"
+                        onClick={() => handlePageChange(safePage + 1)}
+                        disabled={safePage === totalPages}
+                        className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 text-xs font-bold text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-800 hover:border-blue-500 hover:text-blue-600 dark:hover:text-blue-400 disabled:opacity-45 disabled:pointer-events-none transition-colors"
+                      >
+                        Next
+                        <ChevronRight className="w-3.5 h-3.5" />
+                      </button>
+                    </nav>
+                  </div>
+                )}
+              </>
             )}
           </div>
 
@@ -324,8 +463,8 @@ export function BlogIndexPage({ onNavigate }) {
           <BlogSidebar
             posts={posts}
             searchQuery={searchQuery}
-            onSearchChange={setSearchQuery}
-            onSearchSubmit={(val) => setSearchQuery(val)}
+            onSearchChange={handleSearchChange}
+            onSearchSubmit={handleSearchChange}
             onNavigate={onNavigate}
           />
         </div>
