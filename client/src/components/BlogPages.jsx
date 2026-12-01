@@ -173,8 +173,6 @@ function BlogSidebar({
   searchQuery = '',
   onSearchChange = null,
   onSearchSubmit = null,
-  activeCategory = 'All',
-  onSelectCategory = null,
   onNavigate,
 }) {
   const [localInput, setLocalInput] = useState(searchQuery);
@@ -182,15 +180,6 @@ function BlogSidebar({
   useEffect(() => {
     setLocalInput(searchQuery);
   }, [searchQuery]);
-
-  const categories = useMemo(() => {
-    const counts = new Map();
-    for (const p of posts) {
-      const cat = p.category || 'Guides';
-      counts.set(cat, (counts.get(cat) || 0) + 1);
-    }
-    return Array.from(counts.entries()).map(([name, count]) => ({ name, count }));
-  }, [posts]);
 
   const recentPosts = posts.slice(0, 5);
 
@@ -252,53 +241,6 @@ function BlogSidebar({
         </form>
       </div>
 
-      {/* Categories Widget */}
-      {categories.length > 0 && (
-        <div>
-          <h3 className="text-[15px] font-extrabold text-slate-900 dark:text-white mb-3">
-            Categories
-          </h3>
-          <ul className="divide-y divide-slate-100 dark:divide-slate-800">
-            <li className="py-2 flex items-center justify-between">
-              <button
-                type="button"
-                onClick={() => {
-                  if (onSelectCategory) onSelectCategory('All');
-                  else onNavigate?.('/blog');
-                }}
-                className={`text-[13px] font-semibold transition-colors ${
-                  activeCategory === 'All'
-                    ? 'text-blue-600 dark:text-blue-400'
-                    : 'text-slate-700 dark:text-slate-300 hover:text-blue-600'
-                }`}
-              >
-                All Articles
-              </button>
-              <span className="text-xs font-mono text-slate-400">{posts.length}</span>
-            </li>
-            {categories.map((cat) => (
-              <li key={cat.name} className="py-2 flex items-center justify-between">
-                <button
-                  type="button"
-                  onClick={() => {
-                    if (onSelectCategory) onSelectCategory(cat.name);
-                    else goToBlogFiltered(cat.name);
-                  }}
-                  className={`text-[13px] font-semibold transition-colors ${
-                    activeCategory === cat.name
-                      ? 'text-blue-600 dark:text-blue-400'
-                      : 'text-slate-700 dark:text-slate-300 hover:text-blue-600'
-                  }`}
-                >
-                  {cat.name}
-                </button>
-                <span className="text-xs font-mono text-slate-400">{cat.count}</span>
-              </li>
-            ))}
-          </ul>
-        </div>
-      )}
-
       {/* Recent Posts Widget */}
       {recentPosts.length > 0 && (
         <div>
@@ -354,7 +296,6 @@ export function BlogIndexPage({ onNavigate }) {
     if (typeof window === 'undefined') return '';
     return new URLSearchParams(window.location.search).get('q') || '';
   });
-  const [activeCategory, setActiveCategory] = useState('All');
 
   useEffect(() => {
     let mounted = true;
@@ -378,17 +319,13 @@ export function BlogIndexPage({ onNavigate }) {
   const filtered = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     return posts.filter((p) => {
-      if (activeCategory !== 'All' && (p.category || 'Guides') !== activeCategory) {
-        return false;
-      }
       if (!q) return true;
       return (
         (p.title || '').toLowerCase().includes(q) ||
-        stripExcerpt(p).toLowerCase().includes(q) ||
-        (p.category || '').toLowerCase().includes(q)
+        stripExcerpt(p).toLowerCase().includes(q)
       );
     });
-  }, [posts, activeCategory, searchQuery]);
+  }, [posts, searchQuery]);
 
   return (
     <section className="py-4 sm:py-6 pb-12">
@@ -417,23 +354,18 @@ export function BlogIndexPage({ onNavigate }) {
               <h1 className="text-[17px] sm:text-lg font-extrabold text-slate-900 dark:text-white flex items-center gap-2.5">
                 <span className="inline-block w-1 h-[18px] rounded-sm bg-blue-600 shrink-0" />
                 <span>
-                  {activeCategory !== 'All'
-                    ? `${activeCategory} Articles`
-                    : searchQuery.trim()
+                  {searchQuery.trim()
                     ? `Search: "${searchQuery.trim()}"`
                     : 'Latest Articles & Guides'}
                 </span>
               </h1>
-              {(activeCategory !== 'All' || searchQuery.trim()) && (
+              {searchQuery.trim() && (
                 <button
                   type="button"
-                  onClick={() => {
-                    setActiveCategory('All');
-                    setSearchQuery('');
-                  }}
+                  onClick={() => setSearchQuery('')}
                   className="text-xs font-bold text-blue-600 dark:text-blue-400 hover:underline shrink-0"
                 >
-                  Reset Filter
+                  Clear Search
                 </button>
               )}
             </div>
@@ -455,7 +387,7 @@ export function BlogIndexPage({ onNavigate }) {
                   No matching articles found
                 </p>
                 <p className="text-xs text-slate-400 mt-1">
-                  Try clearing your search or selecting another category.
+                  Try clearing your search query.
                 </p>
               </div>
             ) : (
@@ -481,16 +413,6 @@ export function BlogIndexPage({ onNavigate }) {
                     )}
 
                     <div>
-                      <div className="mb-1.5 flex items-center gap-2">
-                        <button
-                          type="button"
-                          onClick={() => setActiveCategory(post.category || 'Guides')}
-                          className="text-blue-600 dark:text-blue-400 text-xs font-bold uppercase tracking-wider hover:underline"
-                        >
-                          {post.category || 'Guides'}
-                        </button>
-                      </div>
-
                       <h2 className="text-lg sm:text-xl font-extrabold text-slate-900 dark:text-white leading-snug mb-1.5">
                         <a
                           href={`/blog/${post.slug}`}
@@ -537,8 +459,6 @@ export function BlogIndexPage({ onNavigate }) {
             searchQuery={searchQuery}
             onSearchChange={setSearchQuery}
             onSearchSubmit={(val) => setSearchQuery(val)}
-            activeCategory={activeCategory}
-            onSelectCategory={(cat) => setActiveCategory(cat)}
             onNavigate={onNavigate}
           />
         </div>
@@ -619,7 +539,7 @@ export function BlogArticlePage({ slug, onNavigate }) {
         <div className="grid grid-cols-1 lg:grid-cols-[1fr_320px] gap-8 items-start">
           {/* Left Main Article Column */}
           <div className="min-w-0">
-            {/* Breadcrumbs: Home / Blog / Category */}
+            {/* Breadcrumbs: Home / Blog / Article */}
             <nav
               aria-label="Breadcrumb"
               className="mb-4 flex flex-wrap items-center gap-2 text-xs font-semibold text-slate-500 dark:text-slate-400"
@@ -641,28 +561,13 @@ export function BlogArticlePage({ slug, onNavigate }) {
               </a>
               <span>/</span>
               <span className="font-bold text-slate-900 dark:text-white truncate max-w-[260px]">
-                {post.category || 'Guides'}
+                {post.title}
               </span>
             </nav>
 
             <article>
               {/* Article Header */}
               <header className="pb-4 border-b border-slate-200 dark:border-slate-800">
-                <div className="mb-2">
-                  <a
-                    href={`/blog?q=${encodeURIComponent(post.category || 'Guides')}`}
-                    onClick={(e) => {
-                      e.preventDefault();
-                      const q = post.category || 'Guides';
-                      window.history.pushState({}, '', `/blog?q=${encodeURIComponent(q)}`);
-                      onNavigate?.('/blog');
-                    }}
-                    className="text-blue-600 dark:text-blue-400 text-xs font-bold uppercase tracking-wider hover:underline"
-                  >
-                    {post.category || 'Guides'}
-                  </a>
-                </div>
-
                 <h1 className="text-2xl sm:text-[28px] font-extrabold text-slate-900 dark:text-white leading-snug mb-3">
                   {post.title}
                 </h1>
