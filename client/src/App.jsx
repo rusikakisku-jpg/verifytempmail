@@ -30,6 +30,14 @@ const LS_VAULT_KEY = 'vtm_mailbox_vault_v1';
 const LS_THEME_KEY = 'vtm_theme';
 const LS_SOUND_KEY = 'vtm_sound';
 
+function isLikelyCrawler() {
+  if (typeof navigator === 'undefined') return false;
+  const ua = (navigator.userAgent || '').toLowerCase();
+  return /bot|crawl|spider|slurp|mediapartners|adsbot|inspectiontool|lighthouse|pagespeed|uptime|pingdom|preview|facebookexternalhit|whatsapp|telegrambot|slackbot|discordbot|twitterbot|linkedinbot|applebot|petalbot|bytespider|ahrefs|semrush|mj12|yandex|baidu|duckduck/.test(
+    ua
+  );
+}
+
 export default function App() {
   const [theme, setTheme] = useState(() =>
     document.documentElement.classList.contains('dark') ? 'dark' : 'light'
@@ -51,7 +59,15 @@ export default function App() {
       return [];
     }
   });
-  const [loadingMailbox, setLoadingMailbox] = useState(true);
+  const [currentPath, setCurrentPath] = useState(() => {
+    const p = typeof window !== 'undefined' ? window.location.pathname : '/';
+    return normalizeAppPath(p);
+  });
+  const isInboxRoute = currentPath === '/';
+  const [loadingMailbox, setLoadingMailbox] = useState(() => {
+    const p = typeof window !== 'undefined' ? window.location.pathname : '/';
+    return normalizeAppPath(p) === '/';
+  });
 
   const [messages, setMessages] = useState([]);
   const [loadingList, setLoadingList] = useState(false);
@@ -71,10 +87,6 @@ export default function App() {
   const [historyModalOpen, setHistoryModalOpen] = useState(false);
   const [apiModalOpen, setApiModalOpen] = useState(false);
   const [legalModalState, setLegalModalState] = useState({ open: false, tab: 'privacy' });
-  const [currentPath, setCurrentPath] = useState(() => {
-    const p = typeof window !== 'undefined' ? window.location.pathname : '/';
-    return normalizeAppPath(p);
-  });
 
   useEffect(() => {
     const onPopState = () => {
@@ -191,9 +203,19 @@ export default function App() {
     [addToast, saveMailboxToStateAndVault]
   );
 
-  // Initial load: clear legacy localStorage, restore current open tab's sessionStorage OR generate fresh
+  // Initial load: only restore/provision temp inbox on main '/' route for real users (not bots or /blog/info pages)
   useEffect(() => {
+    if (!isInboxRoute) {
+      setLoadingMailbox(false);
+      return undefined;
+    }
+    if (mailbox?.address) {
+      setLoadingMailbox(false);
+      return undefined;
+    }
+
     let mounted = true;
+    setLoadingMailbox(true);
     try {
       localStorage.removeItem(LS_ACTIVE_KEY);
       localStorage.removeItem(LS_VAULT_KEY);
@@ -227,6 +249,10 @@ export default function App() {
       } catch {}
 
       if (mounted) {
+        if (isLikelyCrawler()) {
+          setLoadingMailbox(false);
+          return;
+        }
         await provisionNewMailbox({}, true).catch(() => {});
       }
     })();
@@ -234,7 +260,7 @@ export default function App() {
     return () => {
       mounted = false;
     };
-  }, [provisionNewMailbox]);
+  }, [isInboxRoute, mailbox?.address, provisionNewMailbox]);
 
   // Sync inbox messages
   const syncInbox = useCallback(
@@ -297,16 +323,16 @@ export default function App() {
     [mailbox, soundEnabled, addToast, provisionNewMailbox]
   );
 
-  // Trigger initial sync whenever mailbox changes
+  // Trigger initial sync whenever mailbox changes on inbox route
   useEffect(() => {
-    if (mailbox?.address) {
+    if (mailbox?.address && isInboxRoute) {
       syncInbox(false);
     }
-  }, [mailbox?.address]);
+  }, [mailbox?.address, isInboxRoute]);
 
-  // Auto-refresh timer (pauses automatically when tab is hidden to save Worker/D1 reads)
+  // Auto-refresh timer (pauses automatically when tab is hidden or away from inbox to save Worker/D1 reads)
   useEffect(() => {
-    if (!autoRefresh || !mailbox?.address) return;
+    if (!autoRefresh || !mailbox?.address || !isInboxRoute || isLikelyCrawler()) return;
     const onVisChange = () => {
       if (!document.hidden) {
         syncInbox(false);
