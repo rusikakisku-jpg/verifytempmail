@@ -58,6 +58,7 @@ import {
   getGuerrillaMessage,
   deleteGuerrillaMessage,
 } from './providers/guerrilla.js';
+import { buildBlogSsrHtml } from './blogSsr.js';
 
 const FIRST_NAMES = [
   'alex', 'maya', 'nova', 'ryan', 'aria', 'liam', 'zara', 'dev', 'kian', 'sara',
@@ -899,6 +900,7 @@ app.get('/robots.txt', (c) => {
   const txt = [
     'User-agent: *',
     'Allow: /',
+    'Allow: /api/blogs',
     'Disallow: /api/',
     'Disallow: /admin',
     '',
@@ -956,6 +958,46 @@ app.get('/sitemap.xml', async (c) => {
     },
   });
 });
+
+async function handleBlogSsr(c, next) {
+  const host = getReqHost(c);
+  if (host.startsWith('setup.') || !c.env.ASSETS) {
+    return next();
+  }
+  try {
+    const reqUrl = new URL(c.req.url);
+    const spaUrl = new URL('/index.html', reqUrl.origin);
+    const assetRes = await c.env.ASSETS.fetch(new Request(spaUrl.toString(), { method: 'GET' }));
+    if (!assetRes.ok) return next();
+    const baseHtml = await assetRes.text();
+
+    const rawSlug = String(c.req.param('slug') || '').trim();
+    const [posts, articlePost] = await Promise.all([
+      listPublishedBlogs(c.env.DB, c.env),
+      rawSlug ? getPublishedBlogBySlug(c.env.DB, c.env, rawSlug) : Promise.resolve(null),
+    ]);
+
+    const html = buildBlogSsrHtml({
+      baseHtml,
+      origin: reqUrl.origin,
+      pathname: reqUrl.pathname,
+      search: reqUrl.search,
+      posts,
+      articlePost,
+    });
+    return c.html(html, 200, {
+      'Cache-Control': 'public, max-age=0, must-revalidate',
+    });
+  } catch (err) {
+    console.warn('[BlogSSR] Fallback to static SPA:', err?.message || err);
+    return next();
+  }
+}
+
+app.get('/blog', handleBlogSsr);
+app.get('/blog/', handleBlogSsr);
+app.get('/blog/:slug', handleBlogSsr);
+app.get('/blog/:slug/', handleBlogSsr);
 
 // Fallback for non-API requests -> serve static SPA assets
 app.all('*', async (c) => {

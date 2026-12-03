@@ -38,7 +38,15 @@ function getPaginationItems(currentPage, totalPages) {
   return items;
 }
 
+function getInitialBlogState() {
+  if (typeof window === 'undefined') return null;
+  const payload = window.__VTM_INITIAL_BLOG__;
+  return payload && typeof payload === 'object' ? payload : null;
+}
+
 export function getBlogPost(slug) {
+  const initial = getInitialBlogState();
+  if (initial?.article?.slug === slug) return initial.article;
   return BLOG_POSTS.find((p) => p.slug === slug) || null;
 }
 
@@ -184,8 +192,11 @@ function BlogSidebar({
 }
 
 export function BlogIndexPage({ onNavigate }) {
-  const [posts, setPosts] = useState([]);
-  const [loading, setLoading] = useState(true);
+  const initialState = getInitialBlogState();
+  const initialPosts = Array.isArray(initialState?.posts) ? initialState.posts : [];
+
+  const [posts, setPosts] = useState(initialPosts);
+  const [loading, setLoading] = useState(initialPosts.length === 0);
   const [searchQuery, setSearchQuery] = useState(() => {
     if (typeof window === 'undefined') return '';
     return new URLSearchParams(window.location.search).get('q') || '';
@@ -212,7 +223,9 @@ export function BlogIndexPage({ onNavigate }) {
         }
       })
       .catch(() => {
-        if (mounted) setPosts(BLOG_POSTS);
+        if (mounted) {
+          setPosts((prev) => (prev.length > 0 ? prev : BLOG_POSTS));
+        }
       })
       .finally(() => {
         if (mounted) setLoading(false);
@@ -474,14 +487,24 @@ export function BlogIndexPage({ onNavigate }) {
 }
 
 export function BlogArticlePage({ slug, onNavigate }) {
-  const [post, setPost] = useState(null);
-  const [allPosts, setAllPosts] = useState([]);
-  const [loading, setLoading] = useState(true);
+  const initialState = getInitialBlogState();
+  const initialArticle = initialState?.article?.slug === slug ? initialState.article : null;
+  const initialAllPosts = Array.isArray(initialState?.posts) ? initialState.posts : [];
+
+  const [post, setPost] = useState(initialArticle);
+  const [allPosts, setAllPosts] = useState(initialAllPosts);
+  const [loading, setLoading] = useState(!initialArticle);
 
   useEffect(() => {
     let mounted = true;
-    setLoading(true);
-    setPost(null);
+    const hydration = getInitialBlogState();
+    const hydratedArticle = hydration?.article?.slug === slug ? hydration.article : null;
+
+    setLoading(!hydratedArticle);
+    setPost(hydratedArticle);
+    if (hydratedArticle?.title) {
+      document.title = `${hydratedArticle.title} — Verify TempMail`;
+    }
 
     Promise.allSettled([fetchBlogBySlug(slug), fetchBlogs()]).then(([singleRes, listRes]) => {
       if (!mounted) return;
@@ -491,13 +514,13 @@ export function BlogArticlePage({ slug, onNavigate }) {
       } else if (singleRes.status === 'rejected' && singleRes.reason?.status === 404) {
         setPost(null);
       } else {
-        setPost(getBlogPost(slug));
+        setPost((prev) => prev || hydratedArticle || getBlogPost(slug));
       }
 
       if (listRes.status === 'fulfilled' && Array.isArray(listRes.value?.posts)) {
         setAllPosts(listRes.value.posts);
       } else if (listRes.status === 'rejected') {
-        setAllPosts(BLOG_POSTS);
+        setAllPosts((prev) => (prev.length > 0 ? prev : BLOG_POSTS));
       }
       setLoading(false);
     });
