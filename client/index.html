@@ -39,6 +39,33 @@
         } catch (e) {}
       })();
     </script>
+    <!-- Hide server-rendered SEO markup (#root > main) for JS users until React mounts; crawlers/no-JS still see it -->
+    <script>
+      (function () {
+        var d = document.documentElement;
+        d.classList.add('vtm-js');
+        setTimeout(function () {
+          var r = document.getElementById('root');
+          var f = r && r.firstElementChild;
+          if (f && f.tagName === 'MAIN') d.classList.remove('vtm-js');
+        }, 8000);
+      })();
+    </script>
+    <style>
+      .vtm-js #root > main { display: none !important; }
+      .vtm-js #root:has(> main)::before {
+        content: '';
+        display: block;
+        width: 36px;
+        height: 36px;
+        margin: 40vh auto 0;
+        border-radius: 50%;
+        border: 3px solid rgba(79, 70, 229, 0.2);
+        border-top-color: #4f46e5;
+        animation: vtm-spin 0.8s linear infinite;
+      }
+      @keyframes vtm-spin { to { transform: rotate(360deg); } }
+    </style>
     <!-- Google tag (gtag.js) -->
     <script async src="https://www.googletagmanager.com/gtag/js?id=G-50SMZGN75N"></script>
     <script>
