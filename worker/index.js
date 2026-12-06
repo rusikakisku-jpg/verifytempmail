@@ -59,6 +59,7 @@ import {
   deleteGuerrillaMessage,
 } from './providers/guerrilla.js';
 import { buildBlogSsrHtml } from './blogSsr.js';
+import { sha256Hex as adminSha256Hex } from './cryptoAuth.js';
 import {
   STATIC_SEO_PAGES,
   STATIC_PAGES_LASTMOD,
@@ -647,6 +648,92 @@ app.use('/api/admin/*', async (c, next) => {
     return next();
   }
   return requireAdmin(c, next);
+});
+
+// ------------------------------------------------------------------
+// Admin auth lock: ONLY the Cloudflare ADMIN_PASSWORD variable/secret can unlock
+// the admin panel. The D1-stored password hash is ignored, in-panel password
+// changes are disabled, and every admin session is bound to the current
+// ADMIN_PASSWORD value (changing it in Cloudflare logs out all sessions).
+// ------------------------------------------------------------------
+const ADMIN_FP_COOKIE = 'vtm_admin_fp';
+
+function adminEnvPassword(env) {
+  return typeof env?.ADMIN_PASSWORD === 'string' ? env.ADMIN_PASSWORD : '';
+}
+
+function adminSafeEqual(a, b) {
+  const x = String(a);
+  const y = String(b);
+  let diff = x.length ^ y.length;
+  const len = Math.max(x.length, y.length);
+  for (let i = 0; i < len; i++) {
+    diff |= (x.charCodeAt(i) || 0) ^ (y.charCodeAt(i) || 0);
+  }
+  return diff === 0;
+}
+
+async function adminPasswordFingerprint(c) {
+  const settings = await getSettings(c.env.DB, c.env);
+  return adminSha256Hex(`vtm-admin-fp:${settings.jwtSecret}:${adminEnvPassword(c.env)}`);
+}
+
+app.use('/api/admin/*', async (c, next) => {
+  const path = c.req.path;
+  const envPass = adminEnvPassword(c.env);
+
+  if (path === '/api/admin/logout') {
+    await next();
+    try {
+      c.res.headers.append('Set-Cookie', `${ADMIN_FP_COOKIE}=; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=0`);
+    } catch {}
+    return;
+  }
+
+  if (path === '/api/admin/login') {
+    if (!envPass) {
+      return c.json(
+        { error: 'ADMIN_PASSWORD is not configured. Add it as a Secret in Cloudflare Worker Settings → Variables and Secrets.' },
+        503
+      );
+    }
+    const body = await c.req.json().catch(() => ({}));
+    if (!adminSafeEqual(String(body?.password || ''), envPass)) {
+      return c.json({ error: 'Invalid admin password.' }, 401);
+    }
+    await next();
+    if (c.res && c.res.status === 200) {
+      const fp = await adminPasswordFingerprint(c);
+      try {
+        c.res.headers.append(
+          'Set-Cookie',
+          `${ADMIN_FP_COOKIE}=${fp}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=${24 * 60 * 60}`
+        );
+      } catch {}
+    }
+    return;
+  }
+
+  if (path === '/api/admin/change-password') {
+    return c.json(
+      {
+        error:
+          'Admin password is managed only through the Cloudflare ADMIN_PASSWORD secret. Change it in Worker Settings → Variables and Secrets.',
+      },
+      403
+    );
+  }
+
+  let valid = false;
+  if (envPass) {
+    const fp = await adminPasswordFingerprint(c);
+    valid = adminSafeEqual(getCookie(c, ADMIN_FP_COOKIE) || '', fp);
+  }
+  if (!valid) {
+    if (path === '/api/admin/session') return c.json({ authenticated: false });
+    return c.json({ error: 'Admin authentication required.' }, 401);
+  }
+  return next();
 });
 
 app.post('/api/admin/login', async (c) => {

@@ -2,6 +2,7 @@
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "verifytempmail",
   "main": "worker/index.js",
+  "keep_vars": true,
   "compatibility_date": "2025-02-01",
   "assets": {
     "directory": "./dist",
