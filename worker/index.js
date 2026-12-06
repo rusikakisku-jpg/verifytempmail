@@ -59,6 +59,15 @@ import {
   deleteGuerrillaMessage,
 } from './providers/guerrilla.js';
 import { buildBlogSsrHtml } from './blogSsr.js';
+import {
+  STATIC_SEO_PAGES,
+  STATIC_PAGES_LASTMOD,
+  isStaticSeoPath,
+  isSeoExemptHost,
+  buildStaticPageHtml,
+  buildNotFoundHtml,
+  addNoindexToHtml,
+} from './seoPages.js';
 
 const FIRST_NAMES = [
   'alex', 'maya', 'nova', 'ryan', 'aria', 'liam', 'zara', 'dev', 'kian', 'sara',
@@ -138,6 +147,41 @@ function base64ToUint8(b64) {
 }
 
 const app = new Hono();
+
+// SEO: canonical host & URL normalization (www -> apex, trailing slash, /index.html)
+// plus noindex for the *.workers.dev preview hostname. Skips admin/dev hosts and the API.
+app.use('*', async (c, next) => {
+  const method = c.req.method;
+  const url = new URL(c.req.url);
+  const host = url.hostname.toLowerCase();
+  if ((method === 'GET' || method === 'HEAD') && !isSeoExemptHost(host) && !url.pathname.startsWith('/api/')) {
+    let target = null;
+    if (host.startsWith('www.')) {
+      target = new URL(url.toString());
+      target.hostname = host.slice(4);
+    }
+    const path = (target || url).pathname;
+    let cleanPath = path;
+    if (cleanPath === '/index.html') cleanPath = '/';
+    if (cleanPath.length > 1 && cleanPath.endsWith('/')) cleanPath = cleanPath.replace(/\/+$/, '') || '/';
+    if (cleanPath !== path) {
+      target = target || new URL(url.toString());
+      target.pathname = cleanPath;
+    }
+    if (target && target.toString() !== url.toString()) {
+      return c.redirect(target.toString(), 301);
+    }
+  }
+  await next();
+  if (host.endsWith('.workers.dev') && c.res) {
+    try {
+      const res = new Response(c.res.body, c.res);
+      res.headers.set('X-Robots-Tag', 'noindex, nofollow');
+      c.res = undefined;
+      c.res = res;
+    } catch {}
+  }
+});
 app.use('/api/*', cors());
 
 // ------------------------------------------------------------------
@@ -930,17 +974,20 @@ app.get('/sitemap.xml', async (c) => {
       priority: '0.8',
     }));
   } catch {}
+  const latestBlogMod = blogUrls.map((b) => b.lastmod).filter(Boolean).sort().pop() || STATIC_PAGES_LASTMOD;
+  const homeLastmod = latestBlogMod > STATIC_PAGES_LASTMOD ? latestBlogMod : STATIC_PAGES_LASTMOD;
   const urls = [
-    { loc: '/', changefreq: 'daily', priority: '1.0' },
-    { loc: '/blog', changefreq: 'weekly', priority: '0.9' },
+    { loc: '/', lastmod: homeLastmod, changefreq: 'daily', priority: '1.0' },
+    { loc: '/blog', lastmod: latestBlogMod, changefreq: 'weekly', priority: '0.9' },
     ...blogUrls,
-    { loc: '/about', changefreq: 'monthly', priority: '0.6' },
-    { loc: '/security', changefreq: 'monthly', priority: '0.7' },
-    { loc: '/privacy', changefreq: 'monthly', priority: '0.6' },
-    { loc: '/terms', changefreq: 'monthly', priority: '0.6' },
-    { loc: '/cookies', changefreq: 'monthly', priority: '0.5' },
-    { loc: '/abuse', changefreq: 'monthly', priority: '0.5' },
-    { loc: '/contact', changefreq: 'monthly', priority: '0.6' },
+    { loc: '/about', lastmod: STATIC_PAGES_LASTMOD, changefreq: 'monthly', priority: '0.6' },
+    { loc: '/security', lastmod: STATIC_PAGES_LASTMOD, changefreq: 'monthly', priority: '0.7' },
+    { loc: '/api-docs', lastmod: STATIC_PAGES_LASTMOD, changefreq: 'monthly', priority: '0.5' },
+    { loc: '/privacy', lastmod: STATIC_PAGES_LASTMOD, changefreq: 'monthly', priority: '0.6' },
+    { loc: '/terms', lastmod: STATIC_PAGES_LASTMOD, changefreq: 'monthly', priority: '0.6' },
+    { loc: '/cookies', lastmod: STATIC_PAGES_LASTMOD, changefreq: 'monthly', priority: '0.5' },
+    { loc: '/abuse', lastmod: STATIC_PAGES_LASTMOD, changefreq: 'monthly', priority: '0.5' },
+    { loc: '/contact', lastmod: STATIC_PAGES_LASTMOD, changefreq: 'monthly', priority: '0.6' },
   ];
   const xml = [
     '<?xml version="1.0" encoding="UTF-8"?>',
@@ -994,10 +1041,94 @@ async function handleBlogSsr(c, next) {
   }
 }
 
+// SEO: crawlable favicon for Google Search results (data: URI icons are ignored)
+app.get('/favicon.ico', (c) => c.redirect('/favicon.svg', 301));
+
+// SEO: unknown blog slugs must return a real 404 (noindex) instead of 200
+app.get('/blog/:slug', async (c, next) => {
+  const host = getReqHost(c);
+  if (isSeoExemptHost(host) || !c.env.ASSETS) return next();
+  try {
+    const post = await getPublishedBlogBySlug(c.env.DB, c.env, c.req.param('slug'));
+    if (post) return next();
+    const reqUrl = new URL(c.req.url);
+    const assetRes = await c.env.ASSETS.fetch(new Request(new URL('/index.html', reqUrl.origin).toString(), { method: 'GET' }));
+    if (!assetRes.ok) return next();
+    const baseHtml = await assetRes.text();
+    const posts = await listPublishedBlogs(c.env.DB, c.env);
+    const html = buildNotFoundHtml({ baseHtml, posts });
+    return c.html(html, 404, { 'Cache-Control': 'public, max-age=0, must-revalidate' });
+  } catch (err) {
+    console.warn('[SEO] blog 404 check failed:', err?.message || err);
+    return next();
+  }
+});
+
+// SEO: server-rendered HTML for home & info pages (unique title, description, canonical, content)
+async function handleStaticSeoPage(c, next) {
+  const host = getReqHost(c);
+  if (isSeoExemptHost(host) || !c.env.ASSETS) return next();
+  try {
+    const reqUrl = new URL(c.req.url);
+    const assetRes = await c.env.ASSETS.fetch(new Request(new URL('/index.html', reqUrl.origin).toString(), { method: 'GET' }));
+    if (!assetRes.ok) return next();
+    const baseHtml = await assetRes.text();
+    let posts = [];
+    if (reqUrl.pathname === '/') {
+      try {
+        posts = await listPublishedBlogs(c.env.DB, c.env);
+      } catch {}
+    }
+    const html = buildStaticPageHtml({
+      baseHtml,
+      origin: reqUrl.origin,
+      host,
+      pathname: reqUrl.pathname,
+      posts,
+    });
+    if (!html) return next();
+    return c.html(html, 200, { 'Cache-Control': 'public, max-age=0, must-revalidate' });
+  } catch (err) {
+    console.warn('[SEO] static SSR fallback:', err?.message || err);
+    return next();
+  }
+}
+for (const seoPath of Object.keys(STATIC_SEO_PAGES)) {
+  app.get(seoPath, handleStaticSeoPage);
+}
+
 app.get('/blog', handleBlogSsr);
 app.get('/blog/', handleBlogSsr);
 app.get('/blog/:slug', handleBlogSsr);
 app.get('/blog/:slug/', handleBlogSsr);
+
+// SEO: real 404 for unknown non-asset URLs (prevents soft-404 duplicates of the home page)
+app.get('*', async (c, next) => {
+  const host = getReqHost(c);
+  const path = c.req.path;
+  if (isSeoExemptHost(host) || !c.env.ASSETS || path.startsWith('/api/')) return next();
+  if (isStaticSeoPath(path) || path === '/blog' || path.startsWith('/blog/')) return next();
+  try {
+    const assetRes = await c.env.ASSETS.fetch(c.req.raw);
+    const type = (assetRes.headers.get('content-type') || '').toLowerCase();
+    const isSpaFallback = assetRes.status === 404 || (type.includes('text/html') && !path.endsWith('.html'));
+    if (!isSpaFallback) return assetRes;
+    const reqUrl = new URL(c.req.url);
+    const indexRes = await c.env.ASSETS.fetch(new Request(new URL('/index.html', reqUrl.origin).toString(), { method: 'GET' }));
+    if (!indexRes.ok) return next();
+    const baseHtml = await indexRes.text();
+    let posts = [];
+    try {
+      posts = await listPublishedBlogs(c.env.DB, c.env);
+    } catch {}
+    return c.html(buildNotFoundHtml({ baseHtml, posts }), 404, {
+      'Cache-Control': 'public, max-age=0, must-revalidate',
+    });
+  } catch (err) {
+    console.warn('[SEO] 404 handler fallback:', err?.message || err);
+    return next();
+  }
+});
 
 // Fallback for non-API requests -> serve static SPA assets
 app.all('*', async (c) => {
