@@ -69,6 +69,7 @@ import {
   buildNotFoundHtml,
   addNoindexToHtml,
 } from './seoPages.js';
+import { registerLanguagePages } from './i18nPages.js';
 
 const FIRST_NAMES = [
   'alex', 'maya', 'nova', 'ryan', 'aria', 'liam', 'zara', 'dev', 'kian', 'sara',
@@ -1017,6 +1018,9 @@ app.post('/api/admin/mailbox/:address/simulate', async (c) => {
   const created = await createSimulatedEmail(c.env.DB, c.env, address);
   return c.json({ message: created });
 });
+
+// i18n: localized landing pages (/hi, /es, ...), hreflang, language sitemap
+registerLanguagePages(app);
 
 // SEO: robots.txt & sitemap.xml
 app.get('/robots.txt', (c) => {
